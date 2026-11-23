@@ -1,15 +1,27 @@
-// Hook manajemen daftar alarm, state form input, dan aksi CRUD alarm
+// Hook manajemen daftar alarm, sinkronisasi tabel Supabase, state form input, dan aksi CRUD
 
 import { router } from "expo-router";
-import { useState } from "react";
-import { INITIAL_ALARMS } from "@/data/alarmData";
+import { useEffect, useState } from "react";
+import { useAuth } from "@/context/AuthContext";
+import {
+  createAlarmInDbAsync,
+  deleteAlarmFromDbAsync,
+  fetchUserAlarmsFromDbAsync,
+  toggleAlarmActiveInDbAsync,
+  updateAlarmInDbAsync,
+} from "@/services/alarmRepositoryService";
 import { validateAndBuildAlarmAsync } from "@/services/alarmValidationService";
 import type { AlarmItem } from "@/types/alarm";
 
 export function useAlarmManager() {
-  // State daftar seluruh alarm dan item yang sedang diedit
-  const [alarms, setAlarms] = useState<AlarmItem[]>(INITIAL_ALARMS);
+  const { user, isConfigured } = useAuth();
+  const userId = user?.id ?? null;
+
+  // State daftar seluruh alarm, status sinkronisasi cloud, dan item yang sedang diedit
+  const [alarms, setAlarms] = useState<AlarmItem[]>([]);
   const [editingAlarm, setEditingAlarm] = useState<AlarmItem | null>(null);
+  const [isSyncingAlarms, setIsSyncingAlarms] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   // State visibilitas modal form utama dan modal pemilihan ringtone
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
@@ -26,6 +38,51 @@ export function useAlarmManager() {
   const [snoozeTimes, setSnoozeTimes] = useState("3");
   const [formError, setFormError] = useState("");
 
+  // Muat daftar alarm milik akun aktif dari tabel public.alarms di Supabase
+  useEffect(() => {
+    let isMounted = true;
+
+    if (!userId || !isConfigured) {
+      Promise.resolve().then(() => {
+        if (!isMounted) return;
+        setAlarms([]);
+        setSyncError(null);
+        setIsSyncingAlarms(false);
+      });
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    Promise.resolve()
+      .then(() => {
+        if (isMounted) {
+          setIsSyncingAlarms(true);
+          setSyncError(null);
+        }
+        return fetchUserAlarmsFromDbAsync(userId);
+      })
+      .then((remoteAlarms) => {
+        if (isMounted) {
+          setAlarms(remoteAlarms);
+        }
+      })
+      .catch((error: Error) => {
+        if (isMounted) {
+          setSyncError(error.message);
+        }
+      })
+      .finally(() => {
+        if (isMounted) {
+          setIsSyncingAlarms(false);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [userId, isConfigured]);
+
   // Kembalikan seluruh input form ke nilai awal default
   const resetForm = () => {
     setAlarmName("Bangun Pagi");
@@ -39,18 +96,45 @@ export function useAlarmManager() {
     setFormError("");
   };
 
-  // Ubah status aktif/nonaktif alarm berdasarkan ID
+  // Ubah status aktif/nonaktif alarm secara optimistik lalu sinkronkan ke Supabase
   const toggleAlarm = (id: string) => {
+    const target = alarms.find((item) => item.id === id);
+    if (!target) return;
+
+    const nextActive = !target.isActive;
+    setSyncError(null);
     setAlarms((prev) =>
       prev.map((item) =>
-        item.id === id ? { ...item, isActive: !item.isActive } : item
+        item.id === id ? { ...item, isActive: nextActive } : item
       )
     );
+
+    if (userId && isConfigured) {
+      toggleAlarmActiveInDbAsync(userId, id, nextActive).catch(
+        (error: Error) => {
+          setSyncError(error.message);
+          setAlarms((prev) =>
+            prev.map((item) =>
+              item.id === id ? { ...item, isActive: target.isActive } : item
+            )
+          );
+        }
+      );
+    }
   };
 
-  // Hapus satu item alarm dari daftar berdasarkan ID
+  // Hapus satu item alarm dari daftar lokal sekaligus dari tabel Supabase
   const deleteAlarm = (id: string) => {
+    const previousList = alarms;
+    setSyncError(null);
     setAlarms((prev) => prev.filter((item) => item.id !== id));
+
+    if (userId && isConfigured) {
+      deleteAlarmFromDbAsync(userId, id).catch((error: Error) => {
+        setSyncError(error.message);
+        setAlarms(previousList);
+      });
+    }
   };
 
   // Buka modal form kosong untuk menambah alarm baru
@@ -101,9 +185,10 @@ export function useAlarmManager() {
     });
   };
 
-  // Validasi input secara asinkron, simpan ke daftar alarm, lalu arahkan ke layar status
+  // Validasi input secara asinkron, simpan ke Supabase & daftar lokal, lalu buka layar status
   const saveAlarm = () => {
     setFormError("");
+    setSyncError(null);
 
     const payload = {
       alarmName,
@@ -117,6 +202,14 @@ export function useAlarmManager() {
     };
 
     validateAndBuildAlarmAsync(payload, alarms, editingAlarm)
+      .then((builtAlarm: AlarmItem) => {
+        if (!userId || !isConfigured) {
+          return builtAlarm;
+        }
+        return editingAlarm
+          ? updateAlarmInDbAsync(userId, builtAlarm)
+          : createAlarmInDbAsync(userId, builtAlarm);
+      })
       .then((savedAlarm: AlarmItem) => {
         if (editingAlarm) {
           setAlarms((prev) =>
@@ -143,6 +236,8 @@ export function useAlarmManager() {
     alarms,
     editingAlarm,
     activeAlarmCount,
+    isSyncingAlarms,
+    syncError,
     isAddModalVisible,
     isRingtoneModalVisible,
     setIsRingtoneModalVisible,
@@ -179,4 +274,3 @@ export function useAlarmManager() {
     },
   };
 }
-

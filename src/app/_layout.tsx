@@ -1,22 +1,64 @@
-// Konfigurasi navigasi utama Expo Router dan pembungkus tema global
+// Konfigurasi navigasi utama Expo Router, AuthProvider global, dan Route Protection Guards
 
-import { Stack } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import React from "react";
+import React, { useEffect } from "react";
+import { ActivityIndicator, Text, View } from "react-native";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { ThemeProvider, useTheme } from "@/context/ThemeContext";
+import { authStyles } from "@/styles/authStyles";
 
-// Komponen paling atas yang menyuplai state tema (Light/Dark) ke seluruh layar
+// Komponen pembungkus paling atas untuk menyuplai tema dan status sesi autentikasi
 export default function RootLayout() {
   return (
     <ThemeProvider>
-      <RootStack />
+      <AuthProvider>
+        <RootStack />
+      </AuthProvider>
     </ThemeProvider>
   );
 }
 
-// Pengaturan daftar rute halaman dalam tumpukan navigasi (Stack)
+// Pengaturan daftar rute halaman dan proteksi akses berdasarkan status sesi login
 function RootStack() {
   const { theme } = useTheme();
+  const { session, isInitializing } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+
+  // Route Protection Guard otomatis mengarahkan tamu ke /login dan pengguna aktif ke /
+  useEffect(() => {
+    if (isInitializing) return;
+
+    const currentRoute = segments[0];
+    const inAuthScreen =
+      currentRoute === "login" || currentRoute === "register";
+
+    if (!session && !inAuthScreen) {
+      router.replace("/login");
+    } else if (session && inAuthScreen) {
+      router.replace("/");
+    }
+  }, [session, isInitializing, segments, router]);
+
+  // Layar pemuatan saat membaca token terenkripsi dari SecureStore ketika aplikasi dibuka
+  if (isInitializing) {
+    return (
+      <View
+        style={[
+          authStyles.loadingScreen,
+          { backgroundColor: theme.background },
+        ]}
+      >
+        <ActivityIndicator size="large" color={theme.primary} />
+        <Text
+          style={[authStyles.loadingText, { color: theme.secondaryText }]}
+        >
+          Memverifikasi sesi keamanan...
+        </Text>
+      </View>
+    );
+  }
 
   return (
     <>
@@ -30,23 +72,41 @@ function RootStack() {
           animation: "slide_from_right",
         }}
       >
-        {/* Rute layar utama daftar alarm */}
-        <Stack.Screen
-          name="index"
-          options={{
-            title: "Alarm",
-            headerShown: false,
-          }}
-        />
+        {/* Rute terproteksi yang hanya bisa diakses ketika pengguna sudah login */}
+        <Stack.Protected guard={Boolean(session)}>
+          <Stack.Screen
+            name="index"
+            options={{
+              title: "Alarm",
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="alarm-detail"
+            options={{
+              title: "Detail & Status Alarm",
+              headerShown: false,
+            }}
+          />
+        </Stack.Protected>
 
-        {/* Rute layar detail status alarm dan simulasi dering */}
-        <Stack.Screen
-          name="alarm-detail"
-          options={{
-            title: "Detail & Status Alarm",
-            headerShown: false,
-          }}
-        />
+        {/* Rute autentikasi yang hanya tersedia ketika pengguna belum login */}
+        <Stack.Protected guard={!session}>
+          <Stack.Screen
+            name="login"
+            options={{
+              title: "Masuk",
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="register"
+            options={{
+              title: "Buat Akun Baru",
+              headerShown: false,
+            }}
+          />
+        </Stack.Protected>
       </Stack>
     </>
   );

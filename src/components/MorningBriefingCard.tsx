@@ -1,16 +1,25 @@
-// Komponen kartu prakiraan cuaca pagi beserta penanganan pesan error di layar
+// Komponen kartu prakiraan cuaca pagi dengan pemilih lokasi daerah dan penanganan error UI
 
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { ActivityIndicator, Pressable, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { homeStyles } from "@/styles/homeStyles";
-import type { MorningBriefing } from "@/types/alarm";
+import type { MorningBriefing, WeatherLocationOption } from "@/types/alarm";
 
 interface MorningBriefingCardProps {
   briefing: MorningBriefing | null;
   isLoading: boolean;
   errorMessage: string | null;
+  selectedLocation: WeatherLocationOption;
+  locations: readonly WeatherLocationOption[];
+  onSelectLocation: (location: WeatherLocationOption) => void;
   onRefresh: () => void;
 }
 
@@ -18,6 +27,9 @@ export default function MorningBriefingCard({
   briefing,
   isLoading,
   errorMessage,
+  selectedLocation,
+  locations,
+  onSelectLocation,
   onRefresh,
 }: MorningBriefingCardProps) {
   const { theme } = useTheme();
@@ -41,7 +53,7 @@ export default function MorningBriefingCard({
             color={theme.primary}
           />
           <Text style={[homeStyles.briefingTitle, { color: theme.primary }]}>
-            Prakiraan Cuaca Pagi
+            Prakiraan Cuaca Daerah
           </Text>
         </View>
 
@@ -62,6 +74,48 @@ export default function MorningBriefingCard({
           )}
         </Pressable>
       </View>
+
+      {/* Baris tombol pemilih daerah/kota untuk melihat prakiraan cuaca masing-masing wilayah */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={homeStyles.locationScrollContent}
+      >
+        {locations.map((loc) => {
+          const isSelected = loc.id === selectedLocation.id;
+          return (
+            <Pressable
+              key={loc.id}
+              onPress={() => onSelectLocation(loc)}
+              style={[
+                homeStyles.locationChip,
+                {
+                  backgroundColor: isSelected
+                    ? theme.selectedBackground
+                    : theme.inputBackground,
+                  borderColor: isSelected ? theme.selectedBorder : theme.border,
+                },
+              ]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: isSelected }}
+            >
+              <Ionicons
+                name="location-outline"
+                size={12}
+                color={isSelected ? theme.primary : theme.mutedText}
+              />
+              <Text
+                style={[
+                  homeStyles.locationChipText,
+                  { color: isSelected ? theme.primary : theme.secondaryText },
+                ]}
+              >
+                {loc.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
 
       {/* Pesan error di dalam aplikasi apabila API cuaca gagal dimuat */}
       {errorMessage ? (

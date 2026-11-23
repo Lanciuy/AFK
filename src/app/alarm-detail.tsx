@@ -49,7 +49,14 @@ export default function AlarmDetailScreen() {
     handleAnswerChange,
     submitChallengeAndStop,
   } = useAlarmSimulation(alarmRingtone);
-  const { briefing, errorMessage, refreshBriefing } = useMorningBriefing();
+  const {
+    briefing,
+    errorMessage,
+    selectedLocation,
+    locations,
+    selectLocation,
+    refreshBriefing,
+  } = useMorningBriefing();
 
   return (
     <SafeAreaView
@@ -207,6 +214,54 @@ export default function AlarmDetailScreen() {
               <Ionicons name="refresh" size={16} color={theme.secondaryText} />
             </Pressable>
           </View>
+
+          {/* Pemilih daerah/kota pada halaman detail alarm */}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={detailStyles.locationScrollContent}
+          >
+            {locations.map((loc) => {
+              const isSelected = loc.id === selectedLocation.id;
+              return (
+                <Pressable
+                  key={loc.id}
+                  onPress={() => selectLocation(loc)}
+                  style={[
+                    detailStyles.locationChip,
+                    {
+                      backgroundColor: isSelected
+                        ? theme.selectedBackground
+                        : theme.inputBackground,
+                      borderColor: isSelected
+                        ? theme.selectedBorder
+                        : theme.border,
+                    },
+                  ]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: isSelected }}
+                >
+                  <Ionicons
+                    name="location-outline"
+                    size={12}
+                    color={isSelected ? theme.primary : theme.mutedText}
+                  />
+                  <Text
+                    style={[
+                      detailStyles.locationChipText,
+                      {
+                        color: isSelected
+                          ? theme.primary
+                          : theme.secondaryText,
+                      },
+                    ]}
+                  >
+                    {loc.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
 
           {errorMessage ? (
             <View

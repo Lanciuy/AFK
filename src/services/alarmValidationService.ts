@@ -1,8 +1,8 @@
-// Layanan validasi input form dan pembuatan objek alarm
+// Layanan validasi input form dan pembuatan objek alarm menggunakan Promise.resolve(), Promise.reject(), dan .then()
 
 import type { AlarmFormPayload, AlarmItem } from "@/types/alarm";
 
-// Validasi kelayakan input berdasarkan tahap form wizard
+// Custom async function untuk validasi input per tahap dengan Promise.resolve() dan Promise.reject()
 export async function validateStepInputAsync(
   step: number,
   payload: Partial<AlarmFormPayload>
@@ -13,22 +13,30 @@ export async function validateStepInputAsync(
     const m = Number(payload.minute);
 
     if (!trimmedName || !/\p{L}/u.test(trimmedName)) {
-      throw new Error("Nama alarm harus diisi dan mengandung minimal satu huruf.");
+      return Promise.reject(
+        new Error("Nama alarm harus diisi dan mengandung minimal satu huruf.")
+      );
     }
     if (!/^\d+$/.test(payload.hour ?? "") || h < 0 || h > 23) {
-      throw new Error("Jam harus berupa angka antara 00 dan 23.");
+      return Promise.reject(
+        new Error("Jam harus berupa angka antara 00 dan 23.")
+      );
     }
     if (!/^\d+$/.test(payload.minute ?? "") || m < 0 || m > 59) {
-      throw new Error("Menit harus berupa angka antara 00 dan 59.");
+      return Promise.reject(
+        new Error("Menit harus berupa angka antara 00 dan 59.")
+      );
     }
   }
 
   if (step === 2) {
     if (!payload.schedule) {
-      throw new Error("Pilih jadwal alarm terlebih dahulu.");
+      return Promise.reject(
+        new Error("Pilih jadwal alarm terlebih dahulu.")
+      );
     }
     if (!payload.ringtone) {
-      throw new Error("Pilih nada dering alarm.");
+      return Promise.reject(new Error("Pilih nada dering alarm."));
     }
   }
 
@@ -36,26 +44,34 @@ export async function validateStepInputAsync(
     const interval = Number(payload.snoozeInterval);
     const times = Number(payload.snoozeTimes);
 
-    if (!/^\d+$/.test(payload.snoozeInterval ?? "") || interval < 1 || interval > 60) {
-      throw new Error("Interval snooze harus antara 1-60 menit.");
+    if (
+      !/^\d+$/.test(payload.snoozeInterval ?? "") ||
+      interval < 1 ||
+      interval > 60
+    ) {
+      return Promise.reject(
+        new Error("Interval snooze harus antara 1-60 menit.")
+      );
     }
     if (!/^\d+$/.test(payload.snoozeTimes ?? "") || times < 1 || times > 10) {
-      throw new Error("Frekuensi snooze harus antara 1-10 kali.");
+      return Promise.reject(
+        new Error("Frekuensi snooze harus antara 1-10 kali.")
+      );
     }
   }
 
-  return true;
+  return Promise.resolve(true);
 }
 
-// Validasi lengkap seluruh tahap dan konstruksi objek AlarmItem baru atau edit
+// Custom async function yang merangkai validasi dengan .then() dan mengembalikan Object AlarmItem via Promise.resolve()
 export async function validateAndBuildAlarmAsync(
   payload: AlarmFormPayload,
   existingAlarms: AlarmItem[],
   editingAlarm: AlarmItem | null
 ): Promise<AlarmItem> {
-  await validateStepInputAsync(1, payload);
-  await validateStepInputAsync(2, payload);
-  await validateStepInputAsync(3, payload);
+  await validateStepInputAsync(1, payload)
+    .then(() => validateStepInputAsync(2, payload))
+    .then(() => validateStepInputAsync(3, payload));
 
   const formattedTime = `${String(Number(payload.hour)).padStart(2, "0")}:${String(
     Number(payload.minute)
@@ -66,7 +82,7 @@ export async function validateAndBuildAlarmAsync(
     uniqueId += 1;
   }
 
-  return {
+  const alarmObject: AlarmItem = {
     id: editingAlarm?.id ?? String(uniqueId),
     time: formattedTime,
     label: payload.alarmName.trim(),
@@ -77,4 +93,6 @@ export async function validateAndBuildAlarmAsync(
     snoozeTimes: payload.snoozeEnabled ? Number(payload.snoozeTimes) : 3,
     isActive: editingAlarm?.isActive ?? true,
   };
+
+  return Promise.resolve(alarmObject);
 }

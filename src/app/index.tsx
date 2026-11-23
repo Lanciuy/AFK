@@ -1,14 +1,21 @@
-// Halaman utama daftar alarm, jam digital real-time, dan informasi cuaca pagi
+// Halaman utama daftar alarm, jam digital real-time, cuaca daerah, dan kontrol akun pengguna
 
 import { Ionicons } from "@expo/vector-icons";
 import React from "react";
-import { FlatList, Pressable, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import AlarmCard from "@/components/AlarmCard";
 import AlarmForm from "@/components/AlarmForm";
 import MorningBriefingCard from "@/components/MorningBriefingCard";
 import ThemeToggle from "@/components/ThemeToggle";
+import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import { useAlarmManager } from "@/hooks/useAlarmManager";
 import { useLiveClock } from "@/hooks/useLiveClock";
@@ -18,15 +25,25 @@ import type { AlarmItem } from "@/types/alarm";
 
 export default function AlarmScreen() {
   const { theme } = useTheme();
+  const { user, isAuthLoading, signOutAsync } = useAuth();
 
   // Inisialisasi hook jam digital, cuaca pagi API, dan manajemen data alarm
   const currentTime = useLiveClock();
-  const { briefing, isLoading, errorMessage, refreshBriefing } =
-    useMorningBriefing();
+  const {
+    briefing,
+    isLoading,
+    errorMessage,
+    selectedLocation,
+    locations,
+    selectLocation,
+    refreshBriefing,
+  } = useMorningBriefing();
   const {
     alarms,
     editingAlarm,
     activeAlarmCount,
+    isSyncingAlarms,
+    syncError,
     isAddModalVisible,
     isRingtoneModalVisible,
     setIsRingtoneModalVisible,
@@ -34,6 +51,11 @@ export default function AlarmScreen() {
     formSetters,
     actions,
   } = useAlarmManager();
+
+  const userDisplayName =
+    (user?.user_metadata?.full_name as string | undefined) ||
+    user?.email ||
+    "Pengguna";
 
   // Render komponen kartu untuk setiap item alarm di dalam FlatList
   const renderAlarmCard = ({ item }: { item: AlarmItem }) => (
@@ -53,7 +75,7 @@ export default function AlarmScreen() {
         { backgroundColor: theme.headerBackground },
       ]}
     >
-      {/* Bagian header: Judul aplikasi, tombol tema, jam live, dan jumlah alarm aktif */}
+      {/* Bagian header: Judul, tombol tema, tombol Sign Out, profil akun, jam live, dan alarm aktif */}
       <View
         style={[
           homeStyles.headerContainer,
@@ -68,7 +90,31 @@ export default function AlarmScreen() {
 
           <View style={homeStyles.headerActions}>
             <ThemeToggle />
+
+            {/* Tombol keluar akun (Sign Out) beserta indikator loading */}
+            <Pressable
+              onPress={signOutAsync}
+              disabled={isAuthLoading}
+              style={homeStyles.logoutButton}
+              accessibilityRole="button"
+              accessibilityLabel="Keluar dari akun"
+            >
+              {isAuthLoading ? (
+                <ActivityIndicator size="small" color="#ffffff" />
+              ) : (
+                <Ionicons name="log-out-outline" size={16} color="#ffffff" />
+              )}
+              <Text style={homeStyles.logoutButtonText}>Keluar</Text>
+            </Pressable>
           </View>
+        </View>
+
+        {/* Identitas pengguna yang sedang aktif di sesi Supabase */}
+        <View style={homeStyles.userBadgeRow}>
+          <Ionicons name="person-circle-outline" size={15} color="#ffffff" />
+          <Text numberOfLines={1} style={homeStyles.userBadgeText}>
+            {userDisplayName}
+          </Text>
         </View>
 
         <View style={homeStyles.headerSubRow}>
@@ -79,13 +125,15 @@ export default function AlarmScreen() {
 
           <View style={homeStyles.activeBadge}>
             <Text style={homeStyles.activeBadgeText}>
-              {activeAlarmCount} Aktif
+              {isSyncingAlarms
+                ? "Menyinkronkan..."
+                : `${activeAlarmCount} Aktif`}
             </Text>
           </View>
         </View>
       </View>
 
-      {/* Bagian utama: Kartu cuaca pagi, daftar alarm, dan tombol tambah (+) */}
+      {/* Bagian utama: Kartu cuaca pagi, peringatan sinkronisasi DB, daftar alarm, dan tombol tambah (+) */}
       <View
         style={[
           homeStyles.contentContainer,
@@ -99,12 +147,37 @@ export default function AlarmScreen() {
           contentContainerStyle={homeStyles.listContent}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <MorningBriefingCard
-              briefing={briefing}
-              isLoading={isLoading}
-              errorMessage={errorMessage}
-              onRefresh={refreshBriefing}
-            />
+            <>
+              <MorningBriefingCard
+                briefing={briefing}
+                isLoading={isLoading}
+                errorMessage={errorMessage}
+                selectedLocation={selectedLocation}
+                locations={locations}
+                onSelectLocation={selectLocation}
+                onRefresh={refreshBriefing}
+              />
+
+              {/* Pesan error sinkronisasi database Supabase bila tabel belum tersedia atau gagal */}
+              {syncError ? (
+                <View
+                  style={[
+                    homeStyles.syncErrorBox,
+                    {
+                      backgroundColor: "rgba(239, 68, 68, 0.12)",
+                      borderColor: "rgba(239, 68, 68, 0.35)",
+                    },
+                  ]}
+                >
+                  <Ionicons name="alert-circle" size={16} color="#ef4444" />
+                  <Text
+                    style={[homeStyles.syncErrorText, { color: "#ef4444" }]}
+                  >
+                    {syncError}
+                  </Text>
+                </View>
+              ) : null}
+            </>
           }
           ListEmptyComponent={
             <View style={homeStyles.emptyContainer}>

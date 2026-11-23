@@ -49,6 +49,15 @@ export interface ExternalWeatherApiResponse {
   };
 }
 
+// Opsi daerah/kota untuk pemilihan lokasi prakiraan cuaca
+export interface WeatherLocationOption {
+  readonly id: string;
+  readonly label: string;
+  readonly regionName: string;
+  readonly latitude: number;
+  readonly longitude: number;
+}
+
 // Model data prakiraan cuaca pagi
 export interface MorningBriefing {
   readonly temperature: number;

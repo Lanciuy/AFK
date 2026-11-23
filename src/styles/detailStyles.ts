@@ -135,6 +135,23 @@ export const detailStyles = StyleSheet.create({
   weatherLocation: {
     fontSize: 12,
   },
+  locationScrollContent: {
+    gap: 8,
+    paddingVertical: 4,
+  },
+  locationChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  locationChipText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
   weatherErrorBox: {
     flexDirection: "row",
     alignItems: "center",
