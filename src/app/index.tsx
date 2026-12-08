@@ -32,10 +32,12 @@ export default function AlarmScreen() {
   const {
     briefing,
     isLoading,
+    isLocatingGps,
     errorMessage,
     selectedLocation,
     locations,
     selectLocation,
+    selectCurrentGpsLocation,
     refreshBriefing,
   } = useMorningBriefing();
   const {
@@ -44,6 +46,9 @@ export default function AlarmScreen() {
     activeAlarmCount,
     isSyncingAlarms,
     syncError,
+    currentStep,
+    setCurrentStep,
+    isSavingAlarm,
     isAddModalVisible,
     isRingtoneModalVisible,
     setIsRingtoneModalVisible,
@@ -151,10 +156,12 @@ export default function AlarmScreen() {
               <MorningBriefingCard
                 briefing={briefing}
                 isLoading={isLoading}
+                isLocatingGps={isLocatingGps}
                 errorMessage={errorMessage}
                 selectedLocation={selectedLocation}
                 locations={locations}
                 onSelectLocation={selectLocation}
+                onSelectGps={selectCurrentGpsLocation}
                 onRefresh={refreshBriefing}
               />
 
@@ -214,6 +221,9 @@ export default function AlarmScreen() {
         visible={isAddModalVisible}
         ringtoneModalVisible={isRingtoneModalVisible}
         isEditing={editingAlarm !== null}
+        currentStep={currentStep}
+        setCurrentStep={setCurrentStep}
+        isSaving={isSavingAlarm}
         alarmName={formState.alarmName}
         hour={formState.hour}
         minute={formState.minute}

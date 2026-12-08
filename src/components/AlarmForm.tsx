@@ -1,7 +1,17 @@
 // Kontainer modal form input dan edit alarm bertahap (Wizard 3 Langkah)
 
-import React, { useState } from "react";
-import { Modal, Pressable, ScrollView, Text, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import React, { useEffect, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { validateStepInputAsync } from "@/services/alarmValidationService";
 import {
@@ -20,6 +30,9 @@ interface AlarmFormProps {
   visible: boolean;
   ringtoneModalVisible: boolean;
   isEditing: boolean;
+  currentStep: number;
+  setCurrentStep: React.Dispatch<React.SetStateAction<number>>;
+  isSaving: boolean;
 
   alarmName: string;
   hour: string;
@@ -51,6 +64,9 @@ export default function AlarmForm({
   visible,
   ringtoneModalVisible,
   isEditing,
+  currentStep,
+  setCurrentStep,
+  isSaving,
   alarmName,
   hour,
   minute,
@@ -76,18 +92,37 @@ export default function AlarmForm({
 }: AlarmFormProps) {
   const { theme } = useTheme();
 
-  // State tahap aktif (1-3) dan nama ringtone yang sedang diputar pratinjaunya
-  const [currentStep, setCurrentStep] = useState<number>(1);
+  // Nama ringtone yang sedang diputar pratinjaunya dan referensi timer pratinjau
   const [previewingRingtone, setPreviewingRingtone] = useState<string | null>(
     null
   );
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Bersihkan timer pratinjau agar tidak memicu update state setelah unmount
+  const clearPreviewTimer = () => {
+    if (previewTimerRef.current !== null) {
+      clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      clearPreviewTimer();
+      stopAlarmSoundAsync().catch(() => {
+        // Hentikan audio pratinjau jika komponen form dilepas
+      });
+    };
+  }, []);
 
   // Putar pratinjau suara nada dering selama 3 detik
   const handlePreviewRingtone = (optionName: string) => {
+    clearPreviewTimer();
     setPreviewingRingtone(optionName);
     previewAlarmSoundAsync(optionName, 3000)
       .then(() => {
-        setTimeout(() => {
+        previewTimerRef.current = setTimeout(() => {
+          previewTimerRef.current = null;
           setPreviewingRingtone((curr) => (curr === optionName ? null : curr));
         }, 3000);
       })
@@ -99,6 +134,7 @@ export default function AlarmForm({
 
   // Simpan pilihan nada dering dan putar nada konfirmasi selama 2 detik
   const handleSelectRingtone = (optionName: string) => {
+    clearPreviewTimer();
     setRingtone(optionName);
     previewAlarmSoundAsync(optionName, 2000).catch((err: Error) => {
       setFormError(err.message || "Gagal memutar pratinjau nada dering.");
@@ -109,6 +145,7 @@ export default function AlarmForm({
 
   // Tutup modal pemilihan nada dering dan hentikan audio pratinjau
   const handleCloseRingtoneModal = () => {
+    clearPreviewTimer();
     stopAlarmSoundAsync().catch(() => {
       // Hentikan audio pratinjau saat modal ditutup
     });
@@ -118,6 +155,8 @@ export default function AlarmForm({
 
   // Tutup form utama, hentikan suara, dan kembalikan stepper ke langkah pertama
   const handleModalClose = () => {
+    if (isSaving) return;
+    clearPreviewTimer();
     stopAlarmSoundAsync().catch(() => {
       // Hentikan audio pratinjau saat form ditutup
     });
@@ -151,6 +190,7 @@ export default function AlarmForm({
 
   // Kembali ke langkah sebelumnya dan bersihkan pesan error
   const handlePrevStep = () => {
+    if (isSaving) return;
     setFormError("");
     setCurrentStep((prev) => Math.max(prev - 1, 1));
   };
@@ -163,135 +203,170 @@ export default function AlarmForm({
         animationType="fade"
         onRequestClose={handleModalClose}
       >
-        <View style={formStyles.modalOverlay}>
-          <ScrollView
-            style={formStyles.modalScrollView}
-            contentContainerStyle={[
-              formStyles.modalContent,
-              { backgroundColor: theme.surface },
-            ]}
-            keyboardShouldPersistTaps="handled"
-          >
-            {/* Judul form dan indikator progres langkah 1-2-3 */}
-            <Text style={[formStyles.modalTitle, { color: theme.text }]}>
-              {isEditing ? "Edit Alarm" : "Pengaturan Alarm Baru"}
-            </Text>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          style={{ flex: 1 }}
+        >
+          <View style={formStyles.modalOverlay}>
+            <View
+              style={[
+                formStyles.modalCard,
+                { backgroundColor: theme.surface },
+              ]}
+            >
+              {/* Header tetap: judul form dan indikator progres langkah 1-2-3 */}
+              <Text style={[formStyles.modalTitle, { color: theme.text }]}>
+                {isEditing ? "Edit Alarm" : "Pengaturan Alarm Baru"}
+              </Text>
 
-            <WizardStepper currentStep={currentStep} />
+              <WizardStepper currentStep={currentStep} />
 
-            {/* Langkah 1: Pengaturan jam, menit, preset waktu, dan nama alarm */}
-            {currentStep === 1 && (
-              <StepTimeAndLabel
-                hour={hour}
-                minute={minute}
-                alarmName={alarmName}
-                setHour={setHour}
-                setMinute={setMinute}
-                setAlarmName={setAlarmName}
-              />
-            )}
+              {/* Isi langkah aktif yang dapat digulir secara terpisah dari tombol aksi */}
+              <ScrollView
+                style={formStyles.modalBodyScroll}
+                contentContainerStyle={formStyles.modalBodyContent}
+                keyboardShouldPersistTaps="handled"
+                showsVerticalScrollIndicator={false}
+              >
+                {currentStep === 1 && (
+                  <StepTimeAndLabel
+                    hour={hour}
+                    minute={minute}
+                    alarmName={alarmName}
+                    setHour={setHour}
+                    setMinute={setMinute}
+                    setAlarmName={setAlarmName}
+                  />
+                )}
 
-            {/* Langkah 2: Pilihan pengulangan jadwal dan nada dering */}
-            {currentStep === 2 && (
-              <StepScheduleAndRingtone
-                schedule={schedule}
-                ringtone={ringtone}
-                previewingRingtone={previewingRingtone}
-                setSchedule={setSchedule}
-                onOpenRingtoneModal={onRingtoneModalOpen}
-                onPreviewRingtone={handlePreviewRingtone}
-              />
-            )}
+                {currentStep === 2 && (
+                  <StepScheduleAndRingtone
+                    schedule={schedule}
+                    ringtone={ringtone}
+                    previewingRingtone={previewingRingtone}
+                    setSchedule={setSchedule}
+                    onOpenRingtoneModal={onRingtoneModalOpen}
+                    onPreviewRingtone={handlePreviewRingtone}
+                  />
+                )}
 
-            {/* Langkah 3: Pengaturan snooze dan ringkasan konfigurasi */}
-            {currentStep === 3 && (
-              <StepSnoozeAndSummary
-                snoozeEnabled={snoozeEnabled}
-                snoozeInterval={snoozeInterval}
-                snoozeTimes={snoozeTimes}
-                hour={hour}
-                minute={minute}
-                alarmName={alarmName}
-                schedule={schedule}
-                ringtone={ringtone}
-                setSnoozeEnabled={setSnoozeEnabled}
-                setSnoozeInterval={setSnoozeInterval}
-                setSnoozeTimes={setSnoozeTimes}
-              />
-            )}
+                {currentStep === 3 && (
+                  <StepSnoozeAndSummary
+                    snoozeEnabled={snoozeEnabled}
+                    snoozeInterval={snoozeInterval}
+                    snoozeTimes={snoozeTimes}
+                    hour={hour}
+                    minute={minute}
+                    alarmName={alarmName}
+                    schedule={schedule}
+                    ringtone={ringtone}
+                    setSnoozeEnabled={setSnoozeEnabled}
+                    setSnoozeInterval={setSnoozeInterval}
+                    setSnoozeTimes={setSnoozeTimes}
+                  />
+                )}
+              </ScrollView>
 
-            {/* Pesan peringatan jika input belum sesuai validasi */}
-            {formError ? (
-              <Text style={formStyles.formError}>{formError}</Text>
-            ) : null}
+              {/* Banner pesan error validasi atau penyimpanan Supabase di atas tombol aksi */}
+              {formError ? (
+                <View style={formStyles.formErrorBox}>
+                  <Ionicons name="alert-circle" size={16} color="#ef4444" />
+                  <Text style={formStyles.formError}>{formError}</Text>
+                </View>
+              ) : null}
 
-            {/* Tombol navigasi antar-langkah (Batal / Sebelumnya / Lanjut / Simpan) */}
-            <View style={formStyles.modalActions}>
-              {currentStep > 1 ? (
-                <Pressable
-                  onPress={handlePrevStep}
-                  style={[
-                    formStyles.modalButton,
-                    { backgroundColor: theme.cancelBackground },
-                  ]}
-                  accessibilityRole="button"
-                >
-                  <Text
+              {/* Footer tetap: tombol navigasi antar-langkah agar selalu responsif disentuh */}
+              <View style={formStyles.modalActions}>
+                {currentStep > 1 ? (
+                  <Pressable
+                    onPress={handlePrevStep}
+                    disabled={isSaving}
                     style={[
-                      formStyles.cancelButtonText,
-                      { color: theme.cancelText },
+                      formStyles.modalButton,
+                      { backgroundColor: theme.cancelBackground },
+                      isSaving && formStyles.buttonDisabled,
                     ]}
+                    accessibilityRole="button"
                   >
-                    Sebelumnya
-                  </Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={handleModalClose}
-                  style={[
-                    formStyles.modalButton,
-                    { backgroundColor: theme.cancelBackground },
-                  ]}
-                  accessibilityRole="button"
-                >
-                  <Text
+                    <Text
+                      style={[
+                        formStyles.cancelButtonText,
+                        { color: theme.cancelText },
+                      ]}
+                    >
+                      Sebelumnya
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={handleModalClose}
+                    disabled={isSaving}
                     style={[
-                      formStyles.cancelButtonText,
-                      { color: theme.cancelText },
+                      formStyles.modalButton,
+                      { backgroundColor: theme.cancelBackground },
+                      isSaving && formStyles.buttonDisabled,
                     ]}
+                    accessibilityRole="button"
                   >
-                    Batal
-                  </Text>
-                </Pressable>
-              )}
+                    <Text
+                      style={[
+                        formStyles.cancelButtonText,
+                        { color: theme.cancelText },
+                      ]}
+                    >
+                      Batal
+                    </Text>
+                  </Pressable>
+                )}
 
-              {currentStep < 3 ? (
-                <Pressable
-                  onPress={handleNextStep}
-                  style={[
-                    formStyles.modalButton,
-                    { backgroundColor: theme.primary },
-                  ]}
-                  accessibilityRole="button"
-                >
-                  <Text style={[formStyles.saveButtonText, { color: "#ffffff" }]}>
-                    Lanjut
-                  </Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  onPress={onSave}
-                  style={[formStyles.modalButton, formStyles.saveButton]}
-                  accessibilityRole="button"
-                >
-                  <Text style={formStyles.saveButtonText}>
-                    {isEditing ? "Perbarui Alarm" : "Setel Alarm"}
-                  </Text>
-                </Pressable>
-              )}
+                {currentStep < 3 ? (
+                  <Pressable
+                    onPress={handleNextStep}
+                    style={({ pressed }) => [
+                      formStyles.modalButton,
+                      { backgroundColor: theme.primary },
+                      pressed && { opacity: 0.85 },
+                    ]}
+                    accessibilityRole="button"
+                  >
+                    <Text
+                      style={[formStyles.saveButtonText, { color: "#ffffff" }]}
+                    >
+                      Lanjut
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={onSave}
+                    disabled={isSaving}
+                    style={({ pressed }) => [
+                      formStyles.modalButton,
+                      formStyles.saveButton,
+                      isSaving && formStyles.buttonDisabled,
+                      pressed && { opacity: 0.85 },
+                    ]}
+                    accessibilityRole="button"
+                  >
+                    <View style={formStyles.saveButtonContent}>
+                      {isSaving ? (
+                        <>
+                          <ActivityIndicator size="small" color="#ffffff" />
+                          <Text style={formStyles.saveButtonText}>
+                            Menyimpan...
+                          </Text>
+                        </>
+                      ) : (
+                        <Text style={formStyles.saveButtonText}>
+                          {isEditing ? "Perbarui Alarm" : "Setel Alarm"}
+                        </Text>
+                      )}
+                    </View>
+                  </Pressable>
+                )}
+              </View>
             </View>
-          </ScrollView>
-        </View>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Modal daftar pilihan 14 nada dering dan tes suara */}

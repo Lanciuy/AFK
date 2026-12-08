@@ -1,13 +1,17 @@
 -- Izin akses schema public untuk peran anon dan authenticated PostgREST
 grant usage on schema public to anon, authenticated;
 
--- 1. Tabel profil pengguna yang terhubung otomatis dengan auth.users
+-- 1. Tabel profil pengguna (mendukung akun Supabase Auth maupun data profil fiktif 100k)
 create table if not exists public.profiles (
-  id uuid not null references auth.users(id) on delete cascade primary key,
+  id uuid not null default gen_random_uuid() primary key,
   email text not null,
   full_name text default '',
   created_at timestamptz not null default now()
 );
+
+-- Migrasi aman agar tabel profiles lama tetap kompatibel untuk seeding data fiktif tanpa auth.users
+alter table public.profiles drop constraint if exists profiles_id_fkey;
+alter table public.profiles alter column id set default gen_random_uuid();
 
 grant select, update on table public.profiles to authenticated;
 alter table public.profiles enable row level security;
@@ -48,10 +52,19 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
--- 2. Tabel daftar alarm per pengguna
+-- Backfill akun auth.users yang sudah terdaftar agar relasi alarms tetap terjaga
+insert into public.profiles (id, email, full_name)
+select
+  u.id,
+  coalesce(u.email, ''),
+  coalesce(u.raw_user_meta_data ->> 'full_name', '')
+from auth.users u
+on conflict (id) do nothing;
+
+-- 2. Tabel daftar alarm per pengguna (terhubung ke public.profiles untuk integritas relasi)
 create table if not exists public.alarms (
   id uuid not null default gen_random_uuid() primary key,
-  user_id uuid not null references auth.users(id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
   time text not null,
   label text not null,
   schedule text not null default 'Daily',
@@ -62,6 +75,12 @@ create table if not exists public.alarms (
   is_active boolean not null default true,
   created_at timestamptz not null default now()
 );
+
+-- Migrasi foreign key alarms agar merujuk ke public.profiles(id)
+alter table public.alarms drop constraint if exists alarms_user_id_fkey;
+alter table public.alarms
+  add constraint alarms_user_id_fkey
+  foreign key (user_id) references public.profiles(id) on delete cascade;
 
 grant select, insert, update, delete on table public.alarms to authenticated;
 alter table public.alarms enable row level security;
@@ -90,3 +109,13 @@ create policy "Pengguna dapat menghapus alarm milik sendiri"
   on public.alarms for delete
   to authenticated
   using (auth.uid() = user_id);
+
+-- 3. Index B-Tree untuk menjaga kecepatan query (<5ms) pada skala 100.000+ baris data
+create index if not exists idx_profiles_email
+  on public.profiles (email);
+
+create index if not exists idx_alarms_user_id_created_at
+  on public.alarms (user_id, created_at desc);
+
+create index if not exists idx_alarms_is_active
+  on public.alarms (is_active);

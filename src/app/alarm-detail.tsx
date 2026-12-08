@@ -3,10 +3,19 @@
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import React from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import ThemeToggle from "@/components/ThemeToggle";
 import MathChallengeBox from "@/components/MathChallengeBox";
+import ShakeChallengeBox from "@/components/ShakeChallengeBox";
 import { useTheme } from "@/context/ThemeContext";
 import { useAlarmSimulation } from "@/hooks/useAlarmSimulation";
 import { useMorningBriefing } from "@/hooks/useMorningBriefing";
@@ -29,6 +38,7 @@ export default function AlarmDetailScreen() {
   }>();
 
   const alarmId = params.id ?? "1";
+  const shortAlarmId = alarmId.length > 8 ? alarmId.slice(0, 8) : alarmId;
   const alarmLabel = params.label ?? "Bangun Pagi";
   const alarmTime = params.time ?? "07:00";
   const alarmSchedule = params.schedule ?? "Daily";
@@ -37,13 +47,28 @@ export default function AlarmDetailScreen() {
   const snoozeInterval = params.snoozeInterval ?? "5";
   const snoozeTimes = params.snoozeTimes ?? "3";
 
-  // Hook simulasi dering alarm, tantangan matematika, dan data cuaca
+  // Kembali ke halaman sebelumnya atau beranda jika tumpukan riwayat kosong
+  const handleGoBack = () => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/");
+    }
+  };
+
+  // Hook simulasi dering alarm, tantangan matematika/sensor goyangan, dan data cuaca
   const {
     isSimulating,
     elapsedSeconds,
+    challengeMode,
+    setChallengeMode,
     mathQuestion,
     userAnswer,
     challengeError,
+    shakeCount,
+    targetShakes,
+    currentGForce,
+    isSensorAvailable,
     startSimulation,
     refreshMathQuestion,
     handleAnswerChange,
@@ -51,12 +76,16 @@ export default function AlarmDetailScreen() {
   } = useAlarmSimulation(alarmRingtone);
   const {
     briefing,
+    isLoading,
+    isLocatingGps,
     errorMessage,
     selectedLocation,
     locations,
     selectLocation,
+    selectCurrentGpsLocation,
     refreshBriefing,
   } = useMorningBriefing();
+  const isGpsSelected = Boolean(selectedLocation.isGps);
 
   return (
     <SafeAreaView
@@ -69,7 +98,7 @@ export default function AlarmDetailScreen() {
       <View style={detailStyles.header}>
         <View style={detailStyles.headerLeft}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={handleGoBack}
             style={detailStyles.iconButton}
             accessibilityRole="button"
             accessibilityLabel="Kembali ke daftar alarm"
@@ -83,13 +112,18 @@ export default function AlarmDetailScreen() {
         <ThemeToggle />
       </View>
 
-      <ScrollView
-        style={[
-          detailStyles.bodyContainer,
-          { backgroundColor: theme.background },
-        ]}
-        contentContainerStyle={detailStyles.bodyContent}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
+        <ScrollView
+          style={[
+            detailStyles.bodyContainer,
+            { backgroundColor: theme.background },
+          ]}
+          contentContainerStyle={detailStyles.bodyContent}
+          keyboardShouldPersistTaps="handled"
+        >
         {/* Banner konfirmasi alarm aktif */}
         <View
           style={[
@@ -133,7 +167,7 @@ export default function AlarmDetailScreen() {
           ]}
         >
           <Text style={[detailStyles.labelBadge, { color: theme.primary }]}>
-            {alarmLabel} • #{alarmId}
+            {alarmLabel} • #{shortAlarmId}
           </Text>
           <Text style={[detailStyles.bigTimeText, { color: theme.text }]}>
             {alarmTime}
@@ -211,16 +245,65 @@ export default function AlarmDetailScreen() {
               accessibilityRole="button"
               accessibilityLabel="Muat ulang cuaca"
             >
-              <Ionicons name="refresh" size={16} color={theme.secondaryText} />
+              {isLoading ? (
+                <ActivityIndicator size="small" color={theme.primary} />
+              ) : (
+                <Ionicons
+                  name="refresh"
+                  size={16}
+                  color={theme.secondaryText}
+                />
+              )}
             </Pressable>
           </View>
 
-          {/* Pemilih daerah/kota pada halaman detail alarm */}
+          {/* Pemilih lokasi GPS perangkat dan daerah/kota pada halaman detail alarm */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={detailStyles.locationScrollContent}
           >
+            <Pressable
+              onPress={selectCurrentGpsLocation}
+              disabled={isLocatingGps}
+              style={[
+                detailStyles.locationChip,
+                {
+                  backgroundColor: isGpsSelected
+                    ? theme.selectedBackground
+                    : theme.inputBackground,
+                  borderColor: isGpsSelected
+                    ? theme.selectedBorder
+                    : theme.border,
+                },
+              ]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: isGpsSelected }}
+              accessibilityLabel="Gunakan lokasi GPS perangkat saat ini"
+            >
+              {isLocatingGps ? (
+                <ActivityIndicator size="small" color={theme.primary} />
+              ) : (
+                <Ionicons
+                  name="navigate"
+                  size={13}
+                  color={isGpsSelected ? theme.primary : theme.mutedText}
+                />
+              )}
+              <Text
+                style={[
+                  detailStyles.locationChipText,
+                  {
+                    color: isGpsSelected
+                      ? theme.primary
+                      : theme.secondaryText,
+                  },
+                ]}
+              >
+                {isLocatingGps ? "Mencari GPS..." : "Lokasi Saya (GPS)"}
+              </Text>
+            </Pressable>
+
             {locations.map((loc) => {
               const isSelected = loc.id === selectedLocation.id;
               return (
@@ -292,6 +375,8 @@ export default function AlarmDetailScreen() {
                   {briefing.weatherLabel} • Angin {briefing.windSpeed} km/j
                 </Text>
                 <Text
+                  numberOfLines={2}
+                  ellipsizeMode="tail"
                   style={[
                     detailStyles.weatherLocation,
                     { color: theme.mutedText },
@@ -301,7 +386,9 @@ export default function AlarmDetailScreen() {
                 </Text>
               </View>
             </View>
-          ) : null}
+          ) : (
+            <ActivityIndicator size="small" color={theme.primary} />
+          )}
         </View>
 
         {/* Panel simulasi uji bunyi dering alarm */}
@@ -364,16 +451,113 @@ export default function AlarmDetailScreen() {
             </Text>
           </View>
 
-          {/* Menampilkan tantangan matematika saat berdering, atau tombol mulai simulasi */}
+          {/* Pilihan mode tantangan untuk menghentikan dering alarm */}
+          <View style={detailStyles.challengeModeRow}>
+            <Pressable
+              onPress={() => setChallengeMode("math")}
+              style={[
+                detailStyles.challengeModeChip,
+                {
+                  backgroundColor:
+                    challengeMode === "math"
+                      ? theme.selectedBackground
+                      : theme.inputBackground,
+                  borderColor:
+                    challengeMode === "math"
+                      ? theme.selectedBorder
+                      : theme.border,
+                },
+              ]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: challengeMode === "math" }}
+            >
+              <Ionicons
+                name="calculator-outline"
+                size={16}
+                color={
+                  challengeMode === "math"
+                    ? theme.primary
+                    : theme.secondaryText
+                }
+              />
+              <Text
+                style={[
+                  detailStyles.challengeModeText,
+                  {
+                    color:
+                      challengeMode === "math"
+                        ? theme.primary
+                        : theme.secondaryText,
+                  },
+                ]}
+              >
+                Hitung Matematika
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setChallengeMode("shake")}
+              style={[
+                detailStyles.challengeModeChip,
+                {
+                  backgroundColor:
+                    challengeMode === "shake"
+                      ? theme.selectedBackground
+                      : theme.inputBackground,
+                  borderColor:
+                    challengeMode === "shake"
+                      ? theme.selectedBorder
+                      : theme.border,
+                },
+              ]}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: challengeMode === "shake" }}
+            >
+              <Ionicons
+                name="phone-portrait-outline"
+                size={16}
+                color={
+                  challengeMode === "shake"
+                    ? theme.primary
+                    : theme.secondaryText
+                }
+              />
+              <Text
+                style={[
+                  detailStyles.challengeModeText,
+                  {
+                    color:
+                      challengeMode === "shake"
+                        ? theme.primary
+                        : theme.secondaryText,
+                  },
+                ]}
+              >
+                Goyangkan HP
+              </Text>
+            </Pressable>
+          </View>
+
+          {/* Menampilkan tantangan aktif saat berdering, atau tombol mulai simulasi */}
           {isSimulating ? (
-            <MathChallengeBox
-              question={mathQuestion}
-              userAnswer={userAnswer}
-              errorMessage={challengeError}
-              onChangeAnswer={handleAnswerChange}
-              onRefreshQuestion={refreshMathQuestion}
-              onSubmitChallenge={submitChallengeAndStop}
-            />
+            challengeMode === "shake" ? (
+              <ShakeChallengeBox
+                shakeCount={shakeCount}
+                targetShakes={targetShakes}
+                currentGForce={currentGForce}
+                isSensorAvailable={isSensorAvailable}
+                onSwitchToMath={() => setChallengeMode("math")}
+              />
+            ) : (
+              <MathChallengeBox
+                question={mathQuestion}
+                userAnswer={userAnswer}
+                errorMessage={challengeError}
+                onChangeAnswer={handleAnswerChange}
+                onRefreshQuestion={refreshMathQuestion}
+                onSubmitChallenge={submitChallengeAndStop}
+              />
+            )
           ) : (
             <Pressable
               onPress={startSimulation}
@@ -381,6 +565,7 @@ export default function AlarmDetailScreen() {
                 detailStyles.simulateButton,
                 {
                   backgroundColor: "#10b981",
+                  minHeight: 44,
                 },
               ]}
               accessibilityRole="button"
@@ -461,7 +646,7 @@ export default function AlarmDetailScreen() {
         {/* Tombol navigasi Expo Router */}
         <View style={detailStyles.navButtonGroup}>
           <Pressable
-            onPress={() => router.back()}
+            onPress={handleGoBack}
             style={[
               detailStyles.navActionButton,
               {
@@ -498,7 +683,8 @@ export default function AlarmDetailScreen() {
             </Text>
           </Pressable>
         </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

@@ -35,7 +35,22 @@
         }
       ],
       "expo-audio",
-      "expo-secure-store"
+      "expo-secure-store",
+      "expo-asset",
+      "expo-status-bar",
+      "expo-web-browser",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Izinkan $(PRODUCT_NAME) mengakses lokasi Anda untuk menampilkan prakiraan cuaca pagi setempat."
+        }
+      ],
+      [
+        "expo-sensors",
+        {
+          "motionPermission": "Izinkan $(PRODUCT_NAME) mengakses sensor gerak untuk fitur tantangan goyangkan perangkat saat alarm berbunyi."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

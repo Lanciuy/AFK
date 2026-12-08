@@ -56,7 +56,7 @@ export default function StepSnoozeAndSummary({
     <View>
       {/* Sakelar aktif/nonaktif fitur snooze */}
       <View style={formStyles.snoozeHeader}>
-        <View>
+        <View style={{ flex: 1, paddingRight: 12 }}>
           <Text
             style={[
               formStyles.formLabel,

@@ -2,7 +2,7 @@
 
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef } from "react";
-import { Pressable, Text, View } from "react-native";
+import { GestureResponderEvent, Pressable, Text, View } from "react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { homeStyles } from "@/styles/homeStyles";
 import type { AlarmItem } from "@/types/alarm";
@@ -26,7 +26,6 @@ export default function AlarmCard({
 
   // Referensi timer untuk membedakan ketukan tunggal (toggle) dan ganda (edit)
   const pendingTap = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isActionTriggered = useRef(false);
 
   // Bersihkan timer ketukan yang tertunda saat komponen dilepas (unmount)
   useEffect(() => {
@@ -37,13 +36,17 @@ export default function AlarmCard({
     };
   }, []);
 
+  // Batalkan timer ketukan tertunda saat tombol aksi spesifik pada kartu ditekan
+  const cancelPendingTap = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+    if (pendingTap.current !== null) {
+      clearTimeout(pendingTap.current);
+      pendingTap.current = null;
+    }
+  };
+
   // 1x ketuk kartu untuk toggle on/off, 2x ketuk cepat untuk membuka modal edit
   const handleCardPress = () => {
-    if (isActionTriggered.current) {
-      isActionTriggered.current = false;
-      return;
-    }
-
     if (pendingTap.current !== null) {
       clearTimeout(pendingTap.current);
       pendingTap.current = null;
@@ -58,32 +61,20 @@ export default function AlarmCard({
   };
 
   // Ubah status aktif alarm lewat ikon checkbox tanpa memicu event kartu
-  const handleTogglePress = () => {
-    isActionTriggered.current = true;
-    if (pendingTap.current !== null) {
-      clearTimeout(pendingTap.current);
-      pendingTap.current = null;
-    }
+  const handleTogglePress = (event: GestureResponderEvent) => {
+    cancelPendingTap(event);
     onToggle(item.id);
   };
 
   // Hapus item alarm saat tombol tempat sampah ditekan
-  const handleDeletePress = () => {
-    isActionTriggered.current = true;
-    if (pendingTap.current !== null) {
-      clearTimeout(pendingTap.current);
-      pendingTap.current = null;
-    }
+  const handleDeletePress = (event: GestureResponderEvent) => {
+    cancelPendingTap(event);
     onDelete(item.id);
   };
 
   // Buka halaman detail status alarm saat tombol panah kanan ditekan
-  const handleInspectPress = () => {
-    isActionTriggered.current = true;
-    if (pendingTap.current !== null) {
-      clearTimeout(pendingTap.current);
-      pendingTap.current = null;
-    }
+  const handleInspectPress = (event: GestureResponderEvent) => {
+    cancelPendingTap(event);
     if (onInspect) {
       onInspect(item);
     }

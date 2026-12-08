@@ -164,29 +164,36 @@ export const homeStyles = StyleSheet.create({
   },
   briefingMainRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
+    gap: 12,
   },
   briefingTempGroup: {
     flexDirection: "row",
     alignItems: "baseline",
     gap: 4,
+    flexShrink: 0,
   },
   briefingTemp: {
     fontSize: 32,
     fontWeight: "800",
+    lineHeight: 36,
   },
   briefingCondition: {
     fontSize: 13,
     fontWeight: "600",
-    marginTop: 2,
+    marginTop: 6,
   },
   briefingMetaRight: {
+    flex: 1,
+    flexShrink: 1,
     alignItems: "flex-end",
   },
   briefingLocation: {
     fontSize: 12,
     fontWeight: "600",
+    lineHeight: 17,
+    textAlign: "right",
   },
   briefingUpdated: {
     fontSize: 11,
@@ -199,9 +206,10 @@ export const homeStyles = StyleSheet.create({
   locationChip: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    gap: 5,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
     borderRadius: 14,
     borderWidth: 1,
   },

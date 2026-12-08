@@ -41,7 +41,11 @@ export default function RegisterScreen() {
   const handleBackToLogin = () => {
     clearAuthMessages();
     setLocalError(null);
-    router.back();
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace("/login");
+    }
   };
 
   // Validasi kecocokan kata sandi lalu jalankan pendaftaran Supabase Sign Up

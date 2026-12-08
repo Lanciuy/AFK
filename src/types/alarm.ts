@@ -49,6 +49,9 @@ export interface ExternalWeatherApiResponse {
   };
 }
 
+// Tipe tantangan untuk mematikan dering alarm
+export type AlarmChallengeMode = "math" | "shake";
+
 // Opsi daerah/kota untuk pemilihan lokasi prakiraan cuaca
 export interface WeatherLocationOption {
   readonly id: string;
@@ -56,6 +59,7 @@ export interface WeatherLocationOption {
   readonly regionName: string;
   readonly latitude: number;
   readonly longitude: number;
+  readonly isGps?: boolean;
 }
 
 // Model data prakiraan cuaca pagi

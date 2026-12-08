@@ -16,23 +16,28 @@ import type { MorningBriefing, WeatherLocationOption } from "@/types/alarm";
 interface MorningBriefingCardProps {
   briefing: MorningBriefing | null;
   isLoading: boolean;
+  isLocatingGps: boolean;
   errorMessage: string | null;
   selectedLocation: WeatherLocationOption;
   locations: readonly WeatherLocationOption[];
   onSelectLocation: (location: WeatherLocationOption) => void;
+  onSelectGps: () => void;
   onRefresh: () => void;
 }
 
 export default function MorningBriefingCard({
   briefing,
   isLoading,
+  isLocatingGps,
   errorMessage,
   selectedLocation,
   locations,
   onSelectLocation,
+  onSelectGps,
   onRefresh,
 }: MorningBriefingCardProps) {
   const { theme } = useTheme();
+  const isGpsSelected = Boolean(selectedLocation.isGps);
 
   return (
     <View
@@ -75,12 +80,47 @@ export default function MorningBriefingCard({
         </Pressable>
       </View>
 
-      {/* Baris tombol pemilih daerah/kota untuk melihat prakiraan cuaca masing-masing wilayah */}
+      {/* Baris tombol pemilih lokasi GPS perangkat & daerah/kota untuk melihat prakiraan cuaca */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={homeStyles.locationScrollContent}
       >
+        <Pressable
+          onPress={onSelectGps}
+          disabled={isLocatingGps}
+          style={[
+            homeStyles.locationChip,
+            {
+              backgroundColor: isGpsSelected
+                ? theme.selectedBackground
+                : theme.inputBackground,
+              borderColor: isGpsSelected ? theme.selectedBorder : theme.border,
+            },
+          ]}
+          accessibilityRole="radio"
+          accessibilityState={{ checked: isGpsSelected }}
+          accessibilityLabel="Gunakan lokasi GPS perangkat saat ini"
+        >
+          {isLocatingGps ? (
+            <ActivityIndicator size="small" color={theme.primary} />
+          ) : (
+            <Ionicons
+              name="navigate"
+              size={13}
+              color={isGpsSelected ? theme.primary : theme.mutedText}
+            />
+          )}
+          <Text
+            style={[
+              homeStyles.locationChipText,
+              { color: isGpsSelected ? theme.primary : theme.secondaryText },
+            ]}
+          >
+            {isLocatingGps ? "Mencari GPS..." : "Lokasi Saya (GPS)"}
+          </Text>
+        </Pressable>
+
         {locations.map((loc) => {
           const isSelected = loc.id === selectedLocation.id;
           return (
@@ -134,38 +174,41 @@ export default function MorningBriefingCard({
           </Text>
         </View>
       ) : briefing ? (
-        <View style={homeStyles.briefingMainRow}>
-          <View>
+        <View>
+          <View style={homeStyles.briefingMainRow}>
             <View style={homeStyles.briefingTempGroup}>
               <Text style={[homeStyles.briefingTemp, { color: theme.text }]}>
                 {briefing.temperature}°C
               </Text>
             </View>
-            <Text
-              style={[
-                homeStyles.briefingCondition,
-                { color: theme.secondaryText },
-              ]}
-            >
-              {briefing.weatherLabel} • Angin {briefing.windSpeed} km/j
-            </Text>
+
+            <View style={homeStyles.briefingMetaRight}>
+              <Text
+                numberOfLines={2}
+                ellipsizeMode="tail"
+                style={[homeStyles.briefingLocation, { color: theme.text }]}
+              >
+                {briefing.locationName}
+              </Text>
+              <Text
+                style={[
+                  homeStyles.briefingUpdated,
+                  { color: theme.mutedText },
+                ]}
+              >
+                Update: {briefing.lastUpdated}
+              </Text>
+            </View>
           </View>
 
-          <View style={homeStyles.briefingMetaRight}>
-            <Text
-              style={[homeStyles.briefingLocation, { color: theme.text }]}
-            >
-              {briefing.locationName}
-            </Text>
-            <Text
-              style={[
-                homeStyles.briefingUpdated,
-                { color: theme.mutedText },
-              ]}
-            >
-              Update: {briefing.lastUpdated}
-            </Text>
-          </View>
+          <Text
+            style={[
+              homeStyles.briefingCondition,
+              { color: theme.secondaryText },
+            ]}
+          >
+            {briefing.weatherLabel} • Angin {briefing.windSpeed} km/j
+          </Text>
         </View>
       ) : (
         <ActivityIndicator size="small" color={theme.primary} />

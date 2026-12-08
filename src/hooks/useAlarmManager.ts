@@ -11,6 +11,7 @@ import {
   updateAlarmInDbAsync,
 } from "@/services/alarmRepositoryService";
 import { validateAndBuildAlarmAsync } from "@/services/alarmValidationService";
+import { triggerLightImpactAsync } from "@/services/hapticsService";
 import type { AlarmItem } from "@/types/alarm";
 
 export function useAlarmManager() {
@@ -23,9 +24,11 @@ export function useAlarmManager() {
   const [isSyncingAlarms, setIsSyncingAlarms] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  // State visibilitas modal form utama dan modal pemilihan ringtone
+  // State visibilitas modal form, tahap wizard, proses simpan, dan modal ringtone
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
   const [isRingtoneModalVisible, setIsRingtoneModalVisible] = useState(false);
+  const [currentStep, setCurrentStep] = useState<number>(1);
+  const [isSavingAlarm, setIsSavingAlarm] = useState(false);
 
   // State field input pada form pengaturan alarm
   const [alarmName, setAlarmName] = useState("Bangun Pagi");
@@ -101,6 +104,7 @@ export function useAlarmManager() {
     const target = alarms.find((item) => item.id === id);
     if (!target) return;
 
+    void triggerLightImpactAsync();
     const nextActive = !target.isActive;
     setSyncError(null);
     setAlarms((prev) =>
@@ -139,8 +143,10 @@ export function useAlarmManager() {
 
   // Buka modal form kosong untuk menambah alarm baru
   const openAddModal = () => {
+    void triggerLightImpactAsync();
     resetForm();
     setEditingAlarm(null);
+    setCurrentStep(1);
     setIsAddModalVisible(true);
   };
 
@@ -157,6 +163,7 @@ export function useAlarmManager() {
     setSnoozeInterval(String(item.snoozeInterval));
     setSnoozeTimes(String(item.snoozeTimes));
     setFormError("");
+    setCurrentStep(1);
     setIsAddModalVisible(true);
   };
 
@@ -165,6 +172,7 @@ export function useAlarmManager() {
     setIsAddModalVisible(false);
     setIsRingtoneModalVisible(false);
     setEditingAlarm(null);
+    setCurrentStep(1);
     resetForm();
   };
 
@@ -187,6 +195,9 @@ export function useAlarmManager() {
 
   // Validasi input secara asinkron, simpan ke Supabase & daftar lokal, lalu buka layar status
   const saveAlarm = () => {
+    if (isSavingAlarm) return;
+
+    setIsSavingAlarm(true);
     setFormError("");
     setSyncError(null);
 
@@ -222,10 +233,19 @@ export function useAlarmManager() {
         }
 
         closeAlarmModal();
-        handleInspectAlarm(savedAlarm);
+        setTimeout(() => {
+          handleInspectAlarm(savedAlarm);
+        }, 120);
       })
-      .catch((error: Error) => {
-        setFormError(error.message);
+      .catch((error: unknown) => {
+        const message =
+          error instanceof Error && error.message
+            ? error.message
+            : "Gagal menyimpan alarm. Silakan coba lagi.";
+        setFormError(message);
+      })
+      .finally(() => {
+        setIsSavingAlarm(false);
       });
   };
 
@@ -238,6 +258,9 @@ export function useAlarmManager() {
     activeAlarmCount,
     isSyncingAlarms,
     syncError,
+    currentStep,
+    setCurrentStep,
+    isSavingAlarm,
     isAddModalVisible,
     isRingtoneModalVisible,
     setIsRingtoneModalVisible,

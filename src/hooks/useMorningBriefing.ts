@@ -1,64 +1,137 @@
-// Hook untuk memuat dan mengelola data cuaca pagi berdasarkan pilihan daerah dari External API
+// Hook untuk memuat dan mengelola data cuaca pagi berdasarkan pilihan daerah atau koordinat GPS perangkat
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { WEATHER_LOCATIONS } from "@/data/alarmData";
 import { fetchExternalMorningBriefingAsync } from "@/services/briefingService";
+import { triggerLightImpactAsync } from "@/services/hapticsService";
+import { fetchCurrentWeatherLocationAsync } from "@/services/locationService";
 import type { MorningBriefing, WeatherLocationOption } from "@/types/alarm";
 
 export function useMorningBriefing() {
   const [selectedLocation, setSelectedLocation] =
     useState<WeatherLocationOption>(WEATHER_LOCATIONS[0]);
+  const [gpsLocation, setGpsLocation] =
+    useState<WeatherLocationOption | null>(null);
   const [briefing, setBriefing] = useState<MorningBriefing | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Mengambil data cuaca asinkron sesuai lokasi aktif dan memperbarui state setelah respons diterima
-  const loadWeather = useCallback((targetLocation: WeatherLocationOption) => {
-    fetchExternalMorningBriefingAsync(targetLocation)
-      .then((data) => {
-        setBriefing(data);
-        setErrorMessage(null);
-      })
-      .catch((error: Error) => {
-        setErrorMessage(
-          error.message || "Gagal memuat data prakiraan cuaca dari server."
-        );
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
-  }, []);
+  // Penanda siklus pasang/lepas komponen dan ID permintaan terbaru untuk mencegah race condition
+  const isMountedRef = useRef(true);
+  const requestIdRef = useRef(0);
+
+  // Mengambil data cuaca asinkron sesuai lokasi aktif dengan pengamanan race condition
+  const loadWeather = useCallback(
+    (targetLocation: WeatherLocationOption, requestId: number) => {
+      fetchExternalMorningBriefingAsync(targetLocation)
+        .then((data) => {
+          if (!isMountedRef.current || requestId !== requestIdRef.current) {
+            return;
+          }
+          setBriefing(data);
+          setErrorMessage(null);
+        })
+        .catch((error: Error) => {
+          if (!isMountedRef.current || requestId !== requestIdRef.current) {
+            return;
+          }
+          setErrorMessage(
+            error.message || "Gagal memuat data prakiraan cuaca dari server."
+          );
+        })
+        .finally(() => {
+          if (!isMountedRef.current || requestId !== requestIdRef.current) {
+            return;
+          }
+          setIsLoading(false);
+        });
+    },
+    []
+  );
 
   // Mengganti daerah/kota yang dipantau dan langsung memuat data cuaca terbaru
   const selectLocation = useCallback(
     (location: WeatherLocationOption) => {
+      triggerLightImpactAsync();
+      const requestId = ++requestIdRef.current;
+      setIsLocatingGps(false);
       setSelectedLocation(location);
       setIsLoading(true);
       setErrorMessage(null);
-      loadWeather(location);
+      loadWeather(location, requestId);
     },
     [loadWeather]
   );
 
-  // Muat ulang data cuaca secara manual untuk daerah yang sedang dipilih
-  const refreshBriefing = useCallback(() => {
+  // Membaca posisi GPS perangkat (expo-location) lalu mengambil prakiraan cuaca setempat
+  const selectCurrentGpsLocation = useCallback(async () => {
+    triggerLightImpactAsync();
+    const requestId = ++requestIdRef.current;
+    setIsLocatingGps(true);
     setIsLoading(true);
     setErrorMessage(null);
-    loadWeather(selectedLocation);
-  }, [loadWeather, selectedLocation]);
 
-  // Pemuatan data cuaca pertama kali saat layar dipasang
+    try {
+      const currentGpsLocation = await fetchCurrentWeatherLocationAsync();
+      if (!isMountedRef.current || requestId !== requestIdRef.current) {
+        return;
+      }
+
+      setGpsLocation(currentGpsLocation);
+      setSelectedLocation(currentGpsLocation);
+      loadWeather(currentGpsLocation, requestId);
+    } catch (error) {
+      if (!isMountedRef.current || requestId !== requestIdRef.current) {
+        return;
+      }
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Gagal membaca lokasi GPS perangkat.";
+      setErrorMessage(message);
+      setIsLoading(false);
+    } finally {
+      if (isMountedRef.current && requestId === requestIdRef.current) {
+        setIsLocatingGps(false);
+      }
+    }
+  }, [loadWeather]);
+
+  // Muat ulang data cuaca secara manual untuk daerah atau posisi GPS yang sedang aktif
+  const refreshBriefing = useCallback(() => {
+    if (selectedLocation.isGps) {
+      void selectCurrentGpsLocation();
+      return;
+    }
+
+    const requestId = ++requestIdRef.current;
+    setIsLoading(true);
+    setErrorMessage(null);
+    loadWeather(selectedLocation, requestId);
+  }, [loadWeather, selectCurrentGpsLocation, selectedLocation]);
+
+  // Pemuatan data cuaca pertama kali saat layar dipasang beserta cleanup unmount
   useEffect(() => {
-    loadWeather(WEATHER_LOCATIONS[0]);
+    isMountedRef.current = true;
+    const initialRequestId = ++requestIdRef.current;
+    loadWeather(WEATHER_LOCATIONS[0], initialRequestId);
+
+    return () => {
+      isMountedRef.current = false;
+    };
   }, [loadWeather]);
 
   return {
     briefing,
     isLoading,
+    isLocatingGps,
     errorMessage,
     selectedLocation,
+    gpsLocation,
     locations: WEATHER_LOCATIONS,
     selectLocation,
+    selectCurrentGpsLocation,
     refreshBriefing,
   };
 }

@@ -9,13 +9,17 @@ export const formStyles = StyleSheet.create({
     paddingHorizontal: 16,
     backgroundColor: "rgba(0, 0, 0, 0.6)",
   },
-  modalContent: {
+  modalCard: {
+    maxHeight: "90%",
     borderRadius: 22,
     padding: 20,
+    overflow: "hidden",
   },
-  modalScrollView: {
-    maxHeight: "92%",
-    borderRadius: 22,
+  modalBodyScroll: {
+    flexGrow: 0,
+  },
+  modalBodyContent: {
+    paddingBottom: 4,
   },
   modalTitle: {
     fontSize: 20,
@@ -208,19 +212,29 @@ export const formStyles = StyleSheet.create({
   },
 
   // Aksi Tombol Wizard
+  formErrorBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "rgba(239, 68, 68, 0.12)",
+    borderColor: "rgba(239, 68, 68, 0.35)",
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 8,
+  },
   formError: {
+    flex: 1,
     color: "#ef4444",
-    fontSize: 13,
-    marginTop: 4,
-    marginBottom: 10,
+    fontSize: 12,
     fontWeight: "600",
-    textAlign: "center",
+    lineHeight: 17,
   },
   modalActions: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    marginTop: 16,
+    marginTop: 14,
     gap: 10,
   },
   modalButton: {
@@ -236,6 +250,15 @@ export const formStyles = StyleSheet.create({
   },
   saveButton: {
     backgroundColor: "#10b981",
+  },
+  saveButtonContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  buttonDisabled: {
+    opacity: 0.65,
   },
   saveButtonText: {
     color: "#ffffff",
