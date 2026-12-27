@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { WEATHER_LOCATIONS } from "@/data/alarmData";
-import { fetchExternalMorningBriefingAsync } from "@/services/briefingService";
+import {
+  fetchExternalMorningBriefingAsync,
+  getCachedMorningBriefing,
+} from "@/services/briefingService";
 import { triggerLightImpactAsync } from "@/services/hapticsService";
 import { fetchCurrentWeatherLocationAsync } from "@/services/locationService";
 import type { MorningBriefing, WeatherLocationOption } from "@/types/alarm";
@@ -12,8 +15,12 @@ export function useMorningBriefing() {
     useState<WeatherLocationOption>(WEATHER_LOCATIONS[0]);
   const [gpsLocation, setGpsLocation] =
     useState<WeatherLocationOption | null>(null);
-  const [briefing, setBriefing] = useState<MorningBriefing | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [briefing, setBriefing] = useState<MorningBriefing | null>(() =>
+    getCachedMorningBriefing(WEATHER_LOCATIONS[0])
+  );
+  const [isLoading, setIsLoading] = useState(
+    () => !getCachedMorningBriefing(WEATHER_LOCATIONS[0])
+  );
   const [isLocatingGps, setIsLocatingGps] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -21,10 +28,14 @@ export function useMorningBriefing() {
   const isMountedRef = useRef(true);
   const requestIdRef = useRef(0);
 
-  // Mengambil data cuaca asinkron sesuai lokasi aktif dengan pengamanan race condition
+  // Mengambil data cuaca asinkron sesuai lokasi aktif dengan pengamanan race condition & cache
   const loadWeather = useCallback(
-    (targetLocation: WeatherLocationOption, requestId: number) => {
-      fetchExternalMorningBriefingAsync(targetLocation)
+    (
+      targetLocation: WeatherLocationOption,
+      requestId: number,
+      forceRefresh = false
+    ) => {
+      fetchExternalMorningBriefingAsync(targetLocation, forceRefresh)
         .then((data) => {
           if (!isMountedRef.current || requestId !== requestIdRef.current) {
             return;
@@ -50,16 +61,23 @@ export function useMorningBriefing() {
     []
   );
 
-  // Mengganti daerah/kota yang dipantau dan langsung memuat data cuaca terbaru
+  // Mengganti daerah/kota yang dipantau dan langsung memuat data cuaca (gunakan cache bila masih segar)
   const selectLocation = useCallback(
     (location: WeatherLocationOption) => {
       triggerLightImpactAsync();
       const requestId = ++requestIdRef.current;
+      const cached = getCachedMorningBriefing(location);
       setIsLocatingGps(false);
       setSelectedLocation(location);
+      if (cached) {
+        setBriefing(cached);
+        setIsLoading(false);
+        setErrorMessage(null);
+        return;
+      }
       setIsLoading(true);
       setErrorMessage(null);
-      loadWeather(location, requestId);
+      loadWeather(location, requestId, false);
     },
     [loadWeather]
   );
@@ -108,7 +126,7 @@ export function useMorningBriefing() {
     const requestId = ++requestIdRef.current;
     setIsLoading(true);
     setErrorMessage(null);
-    loadWeather(selectedLocation, requestId);
+    loadWeather(selectedLocation, requestId, true);
   }, [loadWeather, selectCurrentGpsLocation, selectedLocation]);
 
   // Pemuatan data cuaca pertama kali saat layar dipasang beserta cleanup unmount

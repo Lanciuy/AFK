@@ -80,7 +80,10 @@ export default function RegisterScreen() {
         <View style={authStyles.headerLeft}>
           <Pressable
             onPress={handleBackToLogin}
-            style={authStyles.backButton}
+            style={({ pressed }) => [
+              authStyles.backButton,
+              { opacity: pressed ? 0.78 : 1 },
+            ]}
             accessibilityRole="button"
             accessibilityLabel="Kembali ke halaman masuk"
           >
@@ -300,9 +303,12 @@ export default function RegisterScreen() {
             <Pressable
               onPress={handleSignUp}
               disabled={isAuthLoading}
-              style={[
+              style={({ pressed }) => [
                 authStyles.submitButton,
-                { backgroundColor: theme.primary },
+                {
+                  backgroundColor: theme.primary,
+                  opacity: pressed && !isAuthLoading ? 0.85 : 1,
+                },
                 isAuthLoading && authStyles.submitButtonDisabled,
               ]}
               accessibilityRole="button"

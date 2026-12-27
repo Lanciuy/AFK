@@ -223,9 +223,12 @@ export default function LoginScreen() {
             <Pressable
               onPress={handleSignIn}
               disabled={isAuthLoading}
-              style={[
+              style={({ pressed }) => [
                 authStyles.submitButton,
-                { backgroundColor: theme.primary },
+                {
+                  backgroundColor: theme.primary,
+                  opacity: pressed && !isAuthLoading ? 0.85 : 1,
+                },
                 isAuthLoading && authStyles.submitButtonDisabled,
               ]}
               accessibilityRole="button"

@@ -41,7 +41,7 @@ const htmlContent = `<!DOCTYPE html>
   <style>
     @page {
       size: A4;
-      margin: 16mm 15mm 16mm 15mm;
+      margin: 13mm 14mm 13mm 14mm;
     }
     * {
       box-sizing: border-box;
@@ -49,14 +49,14 @@ const htmlContent = `<!DOCTYPE html>
     body {
       font-family: "Segoe UI", Roboto, Arial, sans-serif;
       color: #1a202c;
-      line-height: 1.5;
-      font-size: 10.5pt;
+      line-height: 1.44;
+      font-size: 9.8pt;
       margin: 0;
       padding: 0;
     }
     .page {
       page-break-after: always;
-      min-height: 256mm;
+      min-height: 258mm;
       display: flex;
       flex-direction: column;
       justify-content: flex-start;
@@ -176,7 +176,7 @@ const htmlContent = `<!DOCTYPE html>
     }
     th, td {
       border: 1px solid #cbd5e1;
-      padding: 5px 7px;
+      padding: 4px 6px;
       text-align: left;
       vertical-align: top;
     }
@@ -222,7 +222,7 @@ const htmlContent = `<!DOCTYPE html>
 <!-- HALAMAN 1 -->
 <section class="page">
   <div class="cover-banner">
-    <div class="cover-kicker">Dokumentasi Teknis Modul 5 - Tugas Pekan Demo</div>
+    <div class="cover-kicker">Dokumentasi Teknis Lengkap Modul 1 - 6</div>
     <h1>Alur Logika Kode Aplikasi Alarm &amp; Morning Companion</h1>
     <p>Proyek: <strong>project_mobile</strong> | Framework: Expo SDK 58 (React Native 0.88 &amp; Expo Router) | Bahasa: TypeScript Strict</p>
   </div>
@@ -247,7 +247,7 @@ const htmlContent = `<!DOCTYPE html>
       <tr>
         <td><strong>Presentation (UI)</strong></td>
         <td><code>src/app/*.tsx</code>, <code>src/components/*.tsx</code></td>
-        <td>Menampilkan jam real-time, kartu alarm, form wizard 3 tahap, cuaca daerah, dan panel simulasi tantangan bangun pagi.</td>
+        <td>Menampilkan jam real-time, <code>NextAlarmBanner</code>, filter/urut daftar alarm, form wizard 3 tahap, cuaca GPS, panel dering otomatis, dan layar <code>/settings</code>.</td>
       </tr>
       <tr>
         <td><strong>Application Hooks</strong></td>
@@ -295,7 +295,12 @@ const htmlContent = `<!DOCTYPE html>
       <tr>
         <td><code>expo-audio</code> &amp; <code>expo-secure-store</code></td>
         <td>Device Access Eksisting</td>
-        <td>Memutar nada dering alarm dalam <em>silent mode</em> dan menyimpan token sesi Supabase terenkripsi dengan mekanisme <em>chunking</em>.</td>
+        <td>Memutar nada dering dalam <em>silent mode</em> dengan fallback offline WAV + fade-in bertahap, serta menyimpan token &amp; streak bangun terenkripsi.</td>
+      </tr>
+      <tr>
+        <td><code>expo-notifications</code> &amp; <code>expo-device</code></td>
+        <td>Notifikasi &amp; Push Modul 6</td>
+        <td>Penjadwalan lokal multi-tipe (<code>DAILY</code>, <code>WEEKLY</code>, <code>DATE</code>, <code>TIME_INTERVAL</code>), saluran Android <code>alarmClock</code>, token push, dan perutean 3 siklus hidup.</td>
       </tr>
     </tbody>
   </table>
@@ -652,10 +657,80 @@ export function isValidShakeSample(magnitude: number, nowMs: number, lastShakeMs
   <div class="card">
     <p>Pemeriksaan statis dan diagnostik dijalankan untuk memastikan integrasi seluruh fitur berjalan tanpa regresi tipe atau konfigurasi:</p>
     <ul>
-      <li><span class="badge badge-ok">PASS</span> <strong>TypeScript Strict Check:</strong> <code>npx tsc --noEmit</code> memvalidasi keamanan tipe seluruh modul baru (<code>locationService</code>, <code>hapticsService</code>, <code>shakeChallengeUtils</code>, <code>ShakeChallengeBox</code>) dan hook terkait.</li>
+      <li><span class="badge badge-ok">PASS</span> <strong>TypeScript Strict Check:</strong> <code>npx tsc --noEmit</code> memvalidasi keamanan tipe seluruh modul (Modul 1–6) termasuk <code>locationService</code>, <code>hapticsService</code>, <code>notificationService</code>, dan hook terkait.</li>
       <li><span class="badge badge-ok">PASS</span> <strong>Expo ESLint Check:</strong> <code>npx expo lint</code> memverifikasi kepatuhan aturan hook React, impor bersih, dan standar Expo SDK 58.</li>
-      <li><span class="badge badge-ok">PASS</span> <strong>Konfigurasi Native Plugin:</strong> <code>app.json</code> mendaftarkan plugin <code>expo-location</code> dan <code>expo-sensors</code> dengan deskripsi izin yang sesuai.</li>
+      <li><span class="badge badge-ok">PASS</span> <strong>Konfigurasi Native Plugin:</strong> <code>app.json</code> mendaftarkan plugin <code>expo-location</code>, <code>expo-sensors</code>, dan <code>expo-notifications</code> beserta kredensial FCM (<code>google-services.json</code>).</li>
     </ul>
+  </div>
+</section>
+
+<!-- HALAMAN 8 -->
+<section class="page">
+  <div class="page-header">
+    <span class="page-header-title">Dokumentasi Alur Logika Kode</span>
+    <span class="page-header-num">Halaman 8</span>
+  </div>
+
+  <h2>10. Arsitektur Notifikasi, Multi-Schedule Sync &amp; Push Modul 6</h2>
+  <p>
+    Subsistem notifikasi pada <code>src/services/notificationService.ts</code> dan <code>src/context/NotificationContext.tsx</code>
+    menyelaraskan jadwal alarm di layar dengan penjadwalan native OS, sekaligus menyediakan antarmuka pengujian penuh pada
+    halaman 4 tab <strong>Pusat Notifikasi</strong> (<code>src/app/notifications.tsx</code>).
+  </p>
+
+  <h3>10.1 Sinkronisasi Multi-Jadwal &amp; Pengiriman Prioritas (<code>alarmClock</code>)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th style="width: 22%;">Tipe Jadwal</th>
+        <th style="width: 28%;">Trigger Expo SDK 58</th>
+        <th style="width: 50%;">Perilaku Penjadwalan &amp; Pemetaan ID</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><code>Daily</code></td>
+        <td><code>SchedulableTriggerInputTypes.DAILY</code></td>
+        <td>1 notifikasi berulang setiap hari pada jam/menit terpilih dengan <code>delivery: "alarmClock"</code> di Android.</td>
+      </tr>
+      <tr>
+        <td><code>Weekdays</code> / Kustom</td>
+        <td><code>SchedulableTriggerInputTypes.WEEKLY</code></td>
+        <td>5 notifikasi Senin–Jumat (<code>weekday: 2..6</code>) atau pilihan hari bebas <code>Sen–Min</code> (<code>parseCustomScheduleDays()</code>).</td>
+      </tr>
+      <tr>
+        <td><code>Saturdays</code></td>
+        <td><code>SchedulableTriggerInputTypes.WEEKLY</code></td>
+        <td>1 notifikasi mingguan setiap Sabtu (<code>weekday: 7</code>) lengkap dengan dukungan <code>alarmClock</code>.</td>
+      </tr>
+      <tr>
+        <td><code>Tomorrow</code></td>
+        <td><code>SchedulableTriggerInputTypes.DATE</code></td>
+        <td>1 notifikasi sekali jalan pada tanggal besok hasil <code>computeNextAlarmDate()</code>.</td>
+      </tr>
+      <tr>
+        <td><strong>Snooze Simulasi</strong></td>
+        <td><code>TIME_INTERVAL</code></td>
+        <td>Dipicu oleh <code>scheduleSnoozeNotificationAsync()</code> sesuai interval menit saat tombol Tunda ditekan.</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    Seluruh ID notifikasi per alarm disimpan sebagai array (<code>Record&lt;string, string[]&gt;</code>) di <code>SecureStore</code>
+    (dengan migrasi otomatis dari format string tunggal lama). Saat pengguna keluar akun (<code>signOutAsync()</code>),
+    <code>cancelAllAlarmSyncedNotificationsAsync()</code> membersihkan jadwal alarm milik akun sebelumnya tanpa menghapus notifikasi uji manual.
+  </p>
+
+  <h3>10.2 Pendaftaran Token Push, Uji Remote API &amp; Perutean 3 Siklus Hidup</h3>
+  <ul>
+    <li><strong>Registrasi Token Push:</strong> Memeriksa <code>Device.isDevice</code>, membuat saluran Android prioritas <code>MAX</code> (<code>default</code> dan <code>alarm-alerts</code>), meminta izin OS, lalu memanggil <code>Notifications.getExpoPushTokenAsync({ projectId })</code>.</li>
+    <li><strong>Pengujian Push Jarak Jauh:</strong> Tab <em>Uji Remote</em> mengirim HTTP POST langsung ke <code>https://exp.host/--/api/v2/push/send</code> dengan pratinjau JSON dinamis, pengisian otomatis token perangkat, serta tautan ke <em>Expo Push Tool</em>.</li>
+    <li><strong>3 Listener Siklus Hidup Global:</strong> <code>NotificationProvider</code> mendaftarkan <em>Cold-Start</em> (<code>getLastNotificationResponse()</code> + <code>clearLastNotificationResponse()</code>), <em>Foreground</em> (<code>addNotificationReceivedListener</code>), dan <em>Background Tap</em> (<code>addNotificationResponseReceivedListener</code>). Semua langganan dibersihkan via <code>.remove()</code> saat unmount.</li>
+    <li><strong>Route Guard &amp; Auto-Trigger Dering:</strong> Bila notifikasi diketuk sebelum sesi siap, tujuan ditahan di <code>pendingRouteRef</code>. Saat notifikasi tiba (<em>Foreground</em>) atau diketuk, layar otomatis menuju <code>/alarm-detail</code> dengan panel tantangan di posisi atas sesuai preferensi di <code>/settings</code> (<code>preferencesService.ts</code>), dan <code>syncAllActiveAlarmsAsync()</code> menyinkronkan ulang seluruh alarm aktif ke OS.</li>
+  </ul>
+
+  <div class="card card-accent">
+    <strong>Fitur Tambahan UX &amp; Andalan:</strong> Saran cuaca pagi pintar (<code>getMorningWeatherTip</code>), kesulitan tantangan (<code>Mudah/Sedang/Sulit</code>), statistik <em>wake-up streak</em> (<code>wakeStatsService.ts</code>), animasi denyut <code>react-native-reanimated</code> saat berdering, serta push jarak jauh FCM v1 lewat Development Build.
   </div>
 </section>
 

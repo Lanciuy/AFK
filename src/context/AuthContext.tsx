@@ -9,6 +9,8 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { clearUserAlarmsCache } from "@/services/alarmRepositoryService";
+import { cancelAllAlarmSyncedNotificationsAsync } from "@/services/notificationService";
 import { isSupabaseConfigured, supabase } from "@/services/supabaseClient";
 
 interface AuthContextValue {
@@ -234,10 +236,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  // Proses keluar akun (Sign Out) dan penghapusan token dari SecureStore
+  // Proses keluar akun (Sign Out), batalkan jadwal alarm aktif di perangkat, dan hapus token dari SecureStore
   const signOutAsync = useCallback(async (): Promise<void> => {
     setAuthError(null);
     setAuthNotice(null);
+
+    try {
+      clearUserAlarmsCache();
+      await cancelAllAlarmSyncedNotificationsAsync();
+    } catch {
+      // Tetap lanjutkan proses keluar akun meski pembatalan notifikasi gagal
+    }
 
     if (!isSupabaseConfigured) {
       setSession(null);

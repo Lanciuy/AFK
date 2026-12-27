@@ -9,10 +9,22 @@ import {
   triggerSuccessHapticAsync,
 } from "@/services/hapticsService";
 import {
+  getChallengeDifficultyAsync,
+  getDefaultChallengeModeAsync,
+  getFadeInVolumeAsync,
+} from "@/services/preferencesService";
+import {
   playAlarmSoundAsync,
   stopAlarmSoundAsync,
 } from "@/services/soundService";
-import type { AlarmChallengeMode } from "@/types/alarm";
+import {
+  recordSnoozeUsedAsync,
+  recordWakeSuccessAsync,
+} from "@/services/wakeStatsService";
+import type {
+  AlarmChallengeDifficulty,
+  AlarmChallengeMode,
+} from "@/types/alarm";
 import {
   generateMathQuestion,
   MathQuestion,
@@ -20,16 +32,22 @@ import {
 } from "@/utils/mathChallengeUtils";
 import {
   calculateAccelerationMagnitude,
+  getTargetShakeCount,
   isValidShakeSample,
-  TARGET_SHAKE_COUNT,
 } from "@/utils/shakeChallengeUtils";
 
-export function useAlarmSimulation(ringtoneName: string) {
-  // State status dering simulasi, mode tantangan, dan penghitung detik berjalan
+export function useAlarmSimulation(
+  ringtoneName: string,
+  autoTriggerNonce?: string
+) {
+  // State status dering simulasi, mode tantangan, tingkat kesulitan, dan penghitung detik berjalan
   const [isSimulating, setIsSimulating] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [challengeMode, setChallengeModeState] =
     useState<AlarmChallengeMode>("math");
+  const [difficulty, setDifficulty] =
+    useState<AlarmChallengeDifficulty>("medium");
+  const targetShakes = getTargetShakeCount(difficulty);
 
   // State soal tantangan matematika dan input jawaban pengguna
   const [mathQuestion, setMathQuestion] = useState<MathQuestion>(() =>
@@ -47,10 +65,71 @@ export function useAlarmSimulation(ringtoneName: string) {
 
   // Referensi sinkron untuk mencegah hitungan ganda dan pembacaan state usang di callback sensor
   const lastShakeMsRef = useRef(0);
+  const lastGForceUiUpdateMsRef = useRef(0);
   const shakeCountRef = useRef(0);
+  const elapsedSecondsRef = useRef(0);
+  const fadeInVolumeRef = useRef(true);
+  const hasManualModeChangeRef = useRef(false);
+  const handledTriggerNonceRef = useRef<string | null>(null);
 
-  // Menghentikan simulasi secara bersih setelah tantangan terpenuhi
+  // Muat preferensi mode tantangan, tingkat kesulitan, dan fade-in audio dari pengaturan pengguna
+  useEffect(() => {
+    let isMounted = true;
+    Promise.all([
+      getDefaultChallengeModeAsync(),
+      getChallengeDifficultyAsync(),
+      getFadeInVolumeAsync(),
+    ])
+      .then(([savedMode, savedDifficulty, savedFadeIn]) => {
+        if (!isMounted) {
+          return;
+        }
+        fadeInVolumeRef.current = savedFadeIn;
+        setDifficulty(savedDifficulty);
+        setMathQuestion(generateMathQuestion(savedDifficulty));
+        if (!hasManualModeChangeRef.current) {
+          setChallengeModeState(savedMode);
+        }
+      })
+      .catch(() => {
+        // Pertahankan nilai default bila pembacaan preferensi gagal
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Nyalakan alarm otomatis saat halaman dibuka langsung oleh notifikasi alarm
+  useEffect(() => {
+    if (!autoTriggerNonce || handledTriggerNonceRef.current === autoTriggerNonce) {
+      return;
+    }
+
+    handledTriggerNonceRef.current = autoTriggerNonce;
+    const timer = setTimeout(() => {
+      setMathQuestion(generateMathQuestion(difficulty));
+      setUserAnswer("");
+      setChallengeError(null);
+      setElapsedSeconds(0);
+      elapsedSecondsRef.current = 0;
+      setShakeCount(0);
+      shakeCountRef.current = 0;
+      lastShakeMsRef.current = 0;
+      setCurrentGForce(1);
+      setIsSimulating(true);
+    }, 0);
+
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [autoTriggerNonce, difficulty]);
+
+  // Menghentikan simulasi secara bersih setelah tantangan terpenuhi dan mencatat streak bangun
   const completeAndStopSimulation = useCallback(() => {
+    void recordWakeSuccessAsync(elapsedSecondsRef.current);
+    elapsedSecondsRef.current = 0;
+
     setChallengeError(null);
     setUserAnswer("");
     setElapsedSeconds(0);
@@ -65,6 +144,25 @@ export function useAlarmSimulation(ringtoneName: string) {
     });
   }, []);
 
+  // Menghentikan simulasi sementara untuk fitur tunda (snooze) dan mencatat penggunaan snooze
+  const snoozeSimulation = useCallback(() => {
+    void recordSnoozeUsedAsync();
+    elapsedSecondsRef.current = 0;
+
+    setChallengeError(null);
+    setUserAnswer("");
+    setElapsedSeconds(0);
+    setShakeCount(0);
+    shakeCountRef.current = 0;
+    setCurrentGForce(1);
+    setIsSimulating(false);
+
+    void triggerLightImpactAsync();
+    stopAlarmSoundAsync().catch(() => {
+      // Menghentikan pemutar audio saat pengguna memilih tunda alarm
+    });
+  }, []);
+
   // Mengatur pemutaran audio, pulsa haptik, dan hitungan detik saat simulasi aktif
   useEffect(() => {
     if (!isSimulating) {
@@ -74,7 +172,9 @@ export function useAlarmSimulation(ringtoneName: string) {
       return;
     }
 
-    playAlarmSoundAsync(ringtoneName, true).catch((err: Error) => {
+    playAlarmSoundAsync(ringtoneName, true, {
+      fadeIn: fadeInVolumeRef.current,
+    }).catch((err: Error) => {
       setChallengeError(
         err.message || "Gagal memutar audio dering simulasi di perangkat."
       );
@@ -83,6 +183,7 @@ export function useAlarmSimulation(ringtoneName: string) {
     void triggerAlarmPulseAsync();
 
     const intervalId = setInterval(() => {
+      elapsedSecondsRef.current += 1;
       setElapsedSeconds((prev) => prev + 1);
       void triggerAlarmPulseAsync();
     }, 1000);
@@ -118,17 +219,27 @@ export function useAlarmSimulation(ringtoneName: string) {
           if (!isActive) return;
 
           const magnitude = calculateAccelerationMagnitude(sample);
-          setCurrentGForce(magnitude);
-
           const nowMs = Date.now();
-          if (isValidShakeSample(magnitude, nowMs, lastShakeMsRef.current)) {
+          const isShake = isValidShakeSample(
+            magnitude,
+            nowMs,
+            lastShakeMsRef.current
+          );
+
+          // Batasi pembaruan tampilan G-force maksimal tiap 250ms agar UI tidak tersendat
+          if (isShake || nowMs - lastGForceUiUpdateMsRef.current >= 250) {
+            lastGForceUiUpdateMsRef.current = nowMs;
+            setCurrentGForce(magnitude);
+          }
+
+          if (isShake) {
             lastShakeMsRef.current = nowMs;
             const nextCount = shakeCountRef.current + 1;
             shakeCountRef.current = nextCount;
             setShakeCount(nextCount);
             void triggerLightImpactAsync();
 
-            if (nextCount >= TARGET_SHAKE_COUNT) {
+            if (nextCount >= targetShakes) {
               isActive = false;
               subscription?.remove();
               subscription = null;
@@ -150,10 +261,11 @@ export function useAlarmSimulation(ringtoneName: string) {
         subscription = null;
       }
     };
-  }, [isSimulating, challengeMode, completeAndStopSimulation]);
+  }, [isSimulating, challengeMode, targetShakes, completeAndStopSimulation]);
 
   // Mengganti mode tantangan bangun pagi dan membersihkan pesan error sebelumnya
   const setChallengeMode = (mode: AlarmChallengeMode) => {
+    hasManualModeChangeRef.current = true;
     void triggerLightImpactAsync();
     setChallengeModeState(mode);
     setChallengeError(null);
@@ -167,7 +279,8 @@ export function useAlarmSimulation(ringtoneName: string) {
   // Memulai simulasi dering alarm dan menyiapkan soal/progres tantangan baru
   const startSimulation = () => {
     void triggerLightImpactAsync();
-    setMathQuestion(generateMathQuestion());
+    elapsedSecondsRef.current = 0;
+    setMathQuestion(generateMathQuestion(difficulty));
     setUserAnswer("");
     setChallengeError(null);
     setElapsedSeconds(0);
@@ -181,7 +294,7 @@ export function useAlarmSimulation(ringtoneName: string) {
   // Mengacak ulang soal matematika jika pengguna ingin mengganti soal
   const refreshMathQuestion = () => {
     void triggerLightImpactAsync();
-    setMathQuestion(generateMathQuestion());
+    setMathQuestion(generateMathQuestion(difficulty));
     setUserAnswer("");
     setChallengeError(null);
   };
@@ -216,10 +329,11 @@ export function useAlarmSimulation(ringtoneName: string) {
     userAnswer,
     challengeError,
     shakeCount,
-    targetShakes: TARGET_SHAKE_COUNT,
+    targetShakes,
     currentGForce,
     isSensorAvailable,
     startSimulation,
+    snoozeSimulation,
     refreshMathQuestion,
     handleAnswerChange,
     submitChallengeAndStop,

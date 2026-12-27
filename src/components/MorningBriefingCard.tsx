@@ -14,6 +14,7 @@ import { homeStyles } from "@/styles/homeStyles";
 import type { MorningBriefing, WeatherLocationOption } from "@/types/alarm";
 
 interface MorningBriefingCardProps {
+  title?: string;
   briefing: MorningBriefing | null;
   isLoading: boolean;
   isLocatingGps: boolean;
@@ -25,7 +26,8 @@ interface MorningBriefingCardProps {
   onRefresh: () => void;
 }
 
-export default function MorningBriefingCard({
+function MorningBriefingCard({
+  title = "Prakiraan Cuaca Daerah",
   briefing,
   isLoading,
   isLocatingGps,
@@ -58,15 +60,18 @@ export default function MorningBriefingCard({
             color={theme.primary}
           />
           <Text style={[homeStyles.briefingTitle, { color: theme.primary }]}>
-            Prakiraan Cuaca Daerah
+            {title}
           </Text>
         </View>
 
         <Pressable
           onPress={onRefresh}
-          style={[
+          style={({ pressed }) => [
             homeStyles.briefingRefreshBtn,
-            { backgroundColor: theme.inputBackground },
+            {
+              backgroundColor: theme.inputBackground,
+              opacity: pressed ? 0.78 : 1,
+            },
           ]}
           hitSlop={8}
           accessibilityRole="button"
@@ -89,13 +94,14 @@ export default function MorningBriefingCard({
         <Pressable
           onPress={onSelectGps}
           disabled={isLocatingGps}
-          style={[
+          style={({ pressed }) => [
             homeStyles.locationChip,
             {
               backgroundColor: isGpsSelected
                 ? theme.selectedBackground
                 : theme.inputBackground,
               borderColor: isGpsSelected ? theme.selectedBorder : theme.border,
+              opacity: pressed || isLocatingGps ? 0.78 : 1,
             },
           ]}
           accessibilityRole="radio"
@@ -127,13 +133,14 @@ export default function MorningBriefingCard({
             <Pressable
               key={loc.id}
               onPress={() => onSelectLocation(loc)}
-              style={[
+              style={({ pressed }) => [
                 homeStyles.locationChip,
                 {
                   backgroundColor: isSelected
                     ? theme.selectedBackground
                     : theme.inputBackground,
                   borderColor: isSelected ? theme.selectedBorder : theme.border,
+                  opacity: pressed ? 0.78 : 1,
                 },
               ]}
               accessibilityRole="radio"
@@ -209,6 +216,27 @@ export default function MorningBriefingCard({
           >
             {briefing.weatherLabel} • Angin {briefing.windSpeed} km/j
           </Text>
+
+          {/* Saran pagi praktis berdasarkan kondisi cuaca & suhu terkini */}
+          <View
+            style={[
+              homeStyles.briefingTipRow,
+              {
+                backgroundColor: theme.selectedBackground,
+                borderColor: theme.border,
+              },
+            ]}
+          >
+            <Ionicons name="bulb-outline" size={14} color={theme.primary} />
+            <Text
+              style={[
+                homeStyles.briefingTipText,
+                { color: theme.secondaryText },
+              ]}
+            >
+              {briefing.weatherTip}
+            </Text>
+          </View>
         </View>
       ) : (
         <ActivityIndicator size="small" color={theme.primary} />
@@ -216,3 +244,5 @@ export default function MorningBriefingCard({
     </View>
   );
 }
+
+export default React.memo(MorningBriefingCard);

@@ -47,7 +47,7 @@ export default function StepTimeAndLabel({
       <View style={formStyles.timeInputRow}>
         <TextInput
           value={hour}
-          onChangeText={setHour}
+          onChangeText={(val) => setHour(val.replace(/[^0-9]/g, ""))}
           placeholder="07"
           placeholderTextColor={theme.subtleText}
           style={[formStyles.formInput, formStyles.timeInput, inputThemeStyle]}
@@ -63,7 +63,7 @@ export default function StepTimeAndLabel({
 
         <TextInput
           value={minute}
-          onChangeText={setMinute}
+          onChangeText={(val) => setMinute(val.replace(/[^0-9]/g, ""))}
           placeholder="00"
           placeholderTextColor={theme.subtleText}
           style={[formStyles.formInput, formStyles.timeInput, inputThemeStyle]}

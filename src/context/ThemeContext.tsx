@@ -2,10 +2,17 @@
 
 import React, {
   createContext,
+  useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
+import { Appearance } from "react-native";
+import { secureStorageAdapter } from "@/services/secureStorageAdapter";
+
+const THEME_STORAGE_KEY = "afk_theme_mode";
 
 // Daftar token warna untuk mode terang dan gelap
 export const THEME_PALETTES = {
@@ -76,17 +83,61 @@ export function ThemeProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const [isDarkMode, setIsDarkMode] = useState(false);
+  const [isDarkMode, setIsDarkModeState] = useState(
+    () => Appearance.getColorScheme() === "dark"
+  );
+  const shouldPersistRef = useRef(false);
   const theme = isDarkMode ? THEME_PALETTES.dark : THEME_PALETTES.light;
 
+  // Memuat preferensi tema tersimpan saat aplikasi dibuka
+  useEffect(() => {
+    let isMounted = true;
+    secureStorageAdapter
+      .getItem(THEME_STORAGE_KEY)
+      .then((saved) => {
+        if (!isMounted) return;
+        if (saved === "dark" || saved === "light") {
+          setIsDarkModeState(saved === "dark");
+        }
+      })
+      .catch(() => {
+        // Gunakan nilai awal dari skema warna sistem bila pembacaan gagal
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  // Menyimpan pilihan tema pengguna ke penyimpanan perangkat saat berubah oleh interaksi user
+  useEffect(() => {
+    if (!shouldPersistRef.current) {
+      return;
+    }
+
+    void secureStorageAdapter
+      .setItem(THEME_STORAGE_KEY, isDarkMode ? "dark" : "light")
+      .catch(() => {
+        // Abaikan kegagalan persistensi tema agar interaksi UI tidak terganggu
+      });
+  }, [isDarkMode]);
+
+  // Menandai perubahan tema dari pengguna lalu memperbarui state tanpa efek samping di updater
+  const setIsDarkMode = useCallback<
+    React.Dispatch<React.SetStateAction<boolean>>
+  >((valueOrUpdater) => {
+    shouldPersistRef.current = true;
+    setIsDarkModeState(valueOrUpdater);
+  }, []);
+
   // Beralih antara mode terang dan mode gelap
-  const toggleTheme = () => {
+  const toggleTheme = useCallback(() => {
     setIsDarkMode((prev) => !prev);
-  };
+  }, [setIsDarkMode]);
 
   const value = useMemo(
     () => ({ isDarkMode, setIsDarkMode, toggleTheme, theme }),
-    [isDarkMode, theme]
+    [isDarkMode, setIsDarkMode, toggleTheme, theme]
   );
 
   return (

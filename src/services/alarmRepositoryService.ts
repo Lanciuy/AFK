@@ -1,4 +1,4 @@
-// Layanan sinkronisasi CRUD data alarm pada tabel public.alarms di Supabase
+// Layanan sinkronisasi CRUD data alarm pada tabel public.alarms di Supabase dengan cache memori & kolom spesifik
 
 import { supabase } from "@/services/supabaseClient";
 import type { AlarmItem } from "@/types/alarm";
@@ -16,8 +16,43 @@ interface AlarmDbRow {
   is_active: boolean;
 }
 
+const ALARM_SELECT_COLUMNS =
+  "id, user_id, time, label, schedule, ringtone, snooze_enabled, snooze_interval, snooze_times, is_active";
+
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+const ALARM_CACHE_TTL_MS = 2 * 60 * 1000;
+const userAlarmsCache = new Map<
+  string,
+  { items: AlarmItem[]; fetchedAt: number }
+>();
+
+// Mengambil daftar alarm dari cache memori jika masih segar (<= 2 menit)
+export function getCachedUserAlarms(userId: string): AlarmItem[] | null {
+  const entry = userAlarmsCache.get(userId);
+  if (!entry) {
+    return null;
+  }
+  if (Date.now() - entry.fetchedAt > ALARM_CACHE_TTL_MS) {
+    userAlarmsCache.delete(userId);
+    return null;
+  }
+  return [...entry.items];
+}
+
+// Membersihkan cache daftar alarm pengguna (dipanggil saat keluar akun)
+export function clearUserAlarmsCache(userId?: string): void {
+  if (userId) {
+    userAlarmsCache.delete(userId);
+  } else {
+    userAlarmsCache.clear();
+  }
+}
+
+function setUserAlarmsCache(userId: string, items: AlarmItem[]): void {
+  userAlarmsCache.set(userId, { items: [...items], fetchedAt: Date.now() });
+}
 
 // Konversi baris tabel database (snake_case) menjadi model AlarmItem (camelCase)
 function mapRowToAlarmItem(row: AlarmDbRow): AlarmItem {
@@ -40,7 +75,7 @@ export async function fetchUserAlarmsFromDbAsync(
 ): Promise<AlarmItem[]> {
   const { data, error } = await supabase
     .from("alarms")
-    .select("*")
+    .select(ALARM_SELECT_COLUMNS)
     .eq("user_id", userId)
     .order("created_at", { ascending: false })
     .limit(100);
@@ -51,7 +86,9 @@ export async function fetchUserAlarmsFromDbAsync(
     );
   }
 
-  return ((data ?? []) as AlarmDbRow[]).map(mapRowToAlarmItem);
+  const mapped = ((data ?? []) as AlarmDbRow[]).map(mapRowToAlarmItem);
+  setUserAlarmsCache(userId, mapped);
+  return mapped;
 }
 
 // Menyimpan alarm baru ke tabel public.alarms milik pengguna
@@ -72,7 +109,7 @@ export async function createAlarmInDbAsync(
       snooze_times: alarm.snoozeTimes,
       is_active: alarm.isActive,
     })
-    .select("*")
+    .select(ALARM_SELECT_COLUMNS)
     .single();
 
   if (error || !data) {
@@ -83,7 +120,12 @@ export async function createAlarmInDbAsync(
     );
   }
 
-  return mapRowToAlarmItem(data as AlarmDbRow);
+  const created = mapRowToAlarmItem(data as AlarmDbRow);
+  const existing = userAlarmsCache.get(userId);
+  if (existing) {
+    setUserAlarmsCache(userId, [created, ...existing.items]);
+  }
+  return created;
 }
 
 // Memperbarui data alarm di tabel public.alarms berdasarkan ID
@@ -109,7 +151,7 @@ export async function updateAlarmInDbAsync(
     })
     .eq("id", alarm.id)
     .eq("user_id", userId)
-    .select("*")
+    .select(ALARM_SELECT_COLUMNS)
     .single();
 
   if (error || !data) {
@@ -120,7 +162,15 @@ export async function updateAlarmInDbAsync(
     );
   }
 
-  return mapRowToAlarmItem(data as AlarmDbRow);
+  const updated = mapRowToAlarmItem(data as AlarmDbRow);
+  const existing = userAlarmsCache.get(userId);
+  if (existing) {
+    setUserAlarmsCache(
+      userId,
+      existing.items.map((item) => (item.id === updated.id ? updated : item))
+    );
+  }
+  return updated;
 }
 
 // Mengubah status aktif/nonaktif alarm pada tabel public.alarms
@@ -144,6 +194,16 @@ export async function toggleAlarmActiveInDbAsync(
       new Error(`Gagal mengubah status alarm di Supabase: ${error.message}`)
     );
   }
+
+  const existing = userAlarmsCache.get(userId);
+  if (existing) {
+    setUserAlarmsCache(
+      userId,
+      existing.items.map((item) =>
+        item.id === alarmId ? { ...item, isActive } : item
+      )
+    );
+  }
 }
 
 // Menghapus satu data alarm dari tabel public.alarms
@@ -164,6 +224,14 @@ export async function deleteAlarmFromDbAsync(
   if (error) {
     return Promise.reject(
       new Error(`Gagal menghapus alarm di Supabase: ${error.message}`)
+    );
+  }
+
+  const existing = userAlarmsCache.get(userId);
+  if (existing) {
+    setUserAlarmsCache(
+      userId,
+      existing.items.filter((item) => item.id !== alarmId)
     );
   }
 }

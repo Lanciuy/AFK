@@ -132,6 +132,25 @@ export const formStyles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "600",
   },
+  customDaysRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 5,
+    marginBottom: 14,
+  },
+  customDayChip: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  customDayChipText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
   ringtoneSelectorRow: {
     flexDirection: "row",
     alignItems: "center",

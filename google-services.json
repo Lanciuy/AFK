@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1018912139277",
+    "project_id": "demo6-78bd0",
+    "storage_bucket": "demo6-78bd0.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1018912139277:android:09f243f5e10aa6d2e1cd44",
+        "android_client_info": {
+          "package_name": "com.lanciuy.project_mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyATvxK-7mHxEbalDicKTmIfr9rQgP0xgjg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

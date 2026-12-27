@@ -6,6 +6,11 @@ import { Pressable, Text, View } from "react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { SCHEDULE_OPTIONS } from "@/data/alarmData";
 import { formStyles } from "@/styles/formStyles";
+import {
+  WEEKDAY_PICKER_OPTIONS,
+  formatCustomScheduleDays,
+  getSelectedDaysForSchedule,
+} from "@/utils/timeUtils";
 
 interface StepScheduleAndRingtoneProps {
   schedule: string;
@@ -25,6 +30,18 @@ export default function StepScheduleAndRingtone({
   onPreviewRingtone,
 }: StepScheduleAndRingtoneProps) {
   const { theme } = useTheme();
+  const selectedDays = getSelectedDaysForSchedule(schedule);
+
+  const handleToggleDay = (jsDay: number) => {
+    const exists = selectedDays.includes(jsDay);
+    if (exists && selectedDays.length <= 1) {
+      return;
+    }
+    const nextDays = exists
+      ? selectedDays.filter((d) => d !== jsDay)
+      : [...selectedDays, jsDay];
+    setSchedule(formatCustomScheduleDays(nextDays));
+  };
 
   return (
     <View>
@@ -62,6 +79,48 @@ export default function StepScheduleAndRingtone({
                 ]}
               >
                 {option}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {/* Pemilih 7 hari bebas (Sen–Min) */}
+      <Text
+        style={[formStyles.formLabel, { color: theme.mutedText, fontSize: 12 }]}
+      >
+        Atau Pilih Hari Spesifik:
+      </Text>
+      <View style={formStyles.customDaysRow}>
+        {WEEKDAY_PICKER_OPTIONS.map((day) => {
+          const isDaySelected = selectedDays.includes(day.jsDay);
+          return (
+            <Pressable
+              key={day.key}
+              onPress={() => handleToggleDay(day.jsDay)}
+              style={({ pressed }) => [
+                formStyles.customDayChip,
+                {
+                  backgroundColor: isDaySelected
+                    ? theme.primary
+                    : theme.inputBackground,
+                  borderColor: isDaySelected ? theme.primary : theme.border,
+                  opacity: pressed ? 0.78 : 1,
+                },
+              ]}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: isDaySelected }}
+              accessibilityLabel={`Hari ${day.label}`}
+            >
+              <Text
+                style={[
+                  formStyles.customDayChipText,
+                  {
+                    color: isDaySelected ? "#ffffff" : theme.secondaryText,
+                  },
+                ]}
+              >
+                {day.label}
               </Text>
             </Pressable>
           );

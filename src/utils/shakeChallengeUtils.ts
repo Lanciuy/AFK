@@ -1,5 +1,7 @@
 // Utilitas murni untuk perhitungan resultan akselerasi (G-force) dan validasi goyangan perangkat
 
+import type { AlarmChallengeDifficulty } from "@/types/alarm";
+
 export interface AccelerometerSample {
   x: number;
   y: number;
@@ -9,6 +11,15 @@ export interface AccelerometerSample {
 export const SHAKE_THRESHOLD_G = 1.75;
 export const SHAKE_COOLDOWN_MS = 300;
 export const TARGET_SHAKE_COUNT = 10;
+
+// Mengembalikan target jumlah goyangan sesuai tingkat kesulitan tantangan
+export function getTargetShakeCount(
+  difficulty: AlarmChallengeDifficulty = "medium"
+): number {
+  if (difficulty === "easy") return 6;
+  if (difficulty === "hard") return 15;
+  return TARGET_SHAKE_COUNT;
+}
 
 // Menghitung magnitudo percepatan tiga sumbu dalam satuan G (gravitasi bumi ~ 1.0 g saat diam)
 export function calculateAccelerationMagnitude(

@@ -5,15 +5,19 @@ import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { AuthProvider, useAuth } from "@/context/AuthContext";
+import { NotificationProvider } from "@/context/NotificationContext";
 import { ThemeProvider, useTheme } from "@/context/ThemeContext";
+import "@/services/notificationService";
 import { authStyles } from "@/styles/authStyles";
 
-// Komponen pembungkus paling atas untuk menyuplai tema dan status sesi autentikasi
+// Komponen pembungkus paling atas untuk menyuplai tema, status sesi autentikasi, dan listener notifikasi global
 export default function RootLayout() {
   return (
     <ThemeProvider>
       <AuthProvider>
-        <RootStack />
+        <NotificationProvider>
+          <RootStack />
+        </NotificationProvider>
       </AuthProvider>
     </ThemeProvider>
   );
@@ -85,6 +89,20 @@ function RootStack() {
             name="alarm-detail"
             options={{
               title: "Detail & Status Alarm",
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="notifications"
+            options={{
+              title: "Pusat Notifikasi",
+              headerShown: false,
+            }}
+          />
+          <Stack.Screen
+            name="settings"
+            options={{
+              title: "Pengaturan & Profil",
               headerShown: false,
             }}
           />

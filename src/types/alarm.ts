@@ -49,8 +49,9 @@ export interface ExternalWeatherApiResponse {
   };
 }
 
-// Tipe tantangan untuk mematikan dering alarm
+// Tipe tantangan dan tingkat kesulitan untuk mematikan dering alarm
 export type AlarmChallengeMode = "math" | "shake";
+export type AlarmChallengeDifficulty = "easy" | "medium" | "hard";
 
 // Opsi daerah/kota untuk pemilihan lokasi prakiraan cuaca
 export interface WeatherLocationOption {
@@ -67,6 +68,7 @@ export interface MorningBriefing {
   readonly temperature: number;
   readonly windSpeed: number;
   readonly weatherLabel: string;
+  readonly weatherTip: string;
   readonly locationName: string;
   readonly lastUpdated: string;
 }

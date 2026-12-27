@@ -1,11 +1,20 @@
-// Komponen kartu item alarm dengan aksi toggle, edit, hapus, dan buka detail
+// Komponen kartu alarm 2 baris yang bersih, responsif, dan dilengkapi sakelar Switch native
 
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useRef } from "react";
-import { GestureResponderEvent, Pressable, Text, View } from "react-native";
+import React from "react";
+import {
+  Alert,
+  GestureResponderEvent,
+  Platform,
+  Pressable,
+  Switch,
+  Text,
+  View,
+} from "react-native";
 import { useTheme } from "@/context/ThemeContext";
 import { homeStyles } from "@/styles/homeStyles";
 import type { AlarmItem } from "@/types/alarm";
+import { calculateRemainingTime } from "@/utils/timeUtils";
 
 interface AlarmCardProps {
   item: AlarmItem;
@@ -15,178 +24,199 @@ interface AlarmCardProps {
   onInspect?: (item: AlarmItem) => void;
 }
 
-export default function AlarmCard({
+function AlarmCard({
   item,
   onToggle,
   onDelete,
   onEdit,
   onInspect,
 }: AlarmCardProps) {
-  const { theme } = useTheme();
+  const { theme, isDarkMode } = useTheme();
 
-  // Referensi timer untuk membedakan ketukan tunggal (toggle) dan ganda (edit)
-  const pendingTap = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // Bersihkan timer ketukan yang tertunda saat komponen dilepas (unmount)
-  useEffect(() => {
-    return () => {
-      if (pendingTap.current !== null) {
-        clearTimeout(pendingTap.current);
-      }
-    };
-  }, []);
-
-  // Batalkan timer ketukan tertunda saat tombol aksi spesifik pada kartu ditekan
-  const cancelPendingTap = (event: GestureResponderEvent) => {
-    event.stopPropagation();
-    if (pendingTap.current !== null) {
-      clearTimeout(pendingTap.current);
-      pendingTap.current = null;
+  const handleCardPress = () => {
+    if (onInspect) {
+      onInspect(item);
+    } else {
+      onEdit(item);
     }
   };
 
-  // 1x ketuk kartu untuk toggle on/off, 2x ketuk cepat untuk membuka modal edit
-  const handleCardPress = () => {
-    if (pendingTap.current !== null) {
-      clearTimeout(pendingTap.current);
-      pendingTap.current = null;
-      onEdit(item);
+  const handleEditPress = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+    onEdit(item);
+  };
+
+  const handleDeletePress = (event: GestureResponderEvent) => {
+    event.stopPropagation();
+
+    const confirmMessage = `Hapus alarm "${item.label}" (${item.time})?`;
+    if (Platform.OS === "web") {
+      const confirmed =
+        typeof globalThis.confirm === "function"
+          ? globalThis.confirm(confirmMessage)
+          : true;
+      if (confirmed) {
+        onDelete(item.id);
+      }
       return;
     }
 
-    pendingTap.current = setTimeout(() => {
-      pendingTap.current = null;
-      onToggle(item.id);
-    }, 280);
+    Alert.alert("Hapus Alarm", confirmMessage, [
+      { text: "Batal", style: "cancel" },
+      {
+        text: "Hapus",
+        style: "destructive",
+        onPress: () => onDelete(item.id),
+      },
+    ]);
   };
 
-  // Ubah status aktif alarm lewat ikon checkbox tanpa memicu event kartu
-  const handleTogglePress = (event: GestureResponderEvent) => {
-    cancelPendingTap(event);
-    onToggle(item.id);
-  };
-
-  // Hapus item alarm saat tombol tempat sampah ditekan
-  const handleDeletePress = (event: GestureResponderEvent) => {
-    cancelPendingTap(event);
-    onDelete(item.id);
-  };
-
-  // Buka halaman detail status alarm saat tombol panah kanan ditekan
-  const handleInspectPress = (event: GestureResponderEvent) => {
-    cancelPendingTap(event);
-    if (onInspect) {
-      onInspect(item);
-    }
-  };
+  const thumbColor = item.isActive
+    ? theme.primary
+    : isDarkMode
+      ? "#64748b"
+      : "#f1f5f9";
+  const webSwitchProps =
+    Platform.OS === "web" ? { activeThumbColor: thumbColor } : {};
 
   return (
     <Pressable
       onPress={handleCardPress}
-      accessibilityRole="checkbox"
-      accessibilityState={{ checked: item.isActive }}
-      accessibilityLabel={`Alarm ${item.time}, ${item.label}`}
-      style={[
+      accessibilityRole="button"
+      accessibilityLabel={`Lihat detail alarm ${item.time}, ${item.label}`}
+      style={({ pressed }) => [
         homeStyles.alarmCard,
         {
           backgroundColor: theme.card,
           borderColor: item.isActive ? theme.primary : theme.border,
-          opacity: item.isActive ? 1 : 0.65,
+          opacity: pressed ? 0.88 : item.isActive ? 1 : 0.72,
         },
       ]}
     >
-      {/* Tombol checkbox di sisi kiri kartu */}
-      <Pressable
-        onPress={handleTogglePress}
-        style={homeStyles.checkButton}
-        hitSlop={8}
-        accessibilityRole="checkbox"
-        accessibilityState={{ checked: item.isActive }}
-        accessibilityLabel={`Aktifkan atau nonaktifkan alarm ${item.time}`}
-      >
-        <Ionicons
-          name={item.isActive ? "checkbox" : "square-outline"}
-          size={24}
-          color={item.isActive ? theme.primary : theme.subtleText}
-        />
-      </Pressable>
-
-      {/* Informasi utama alarm: label, jam, jadwal, nada dering, dan snooze */}
-      <View style={homeStyles.alarmDetails}>
-        <View style={homeStyles.labelRow}>
+      {/* Baris atas: label + jam besar di kiri, Switch aktif/nonaktif di kanan */}
+      <View style={homeStyles.alarmCardTopRow}>
+        <View style={{ flex: 1 }}>
           <Text
+            numberOfLines={1}
             selectable={false}
             style={[homeStyles.labelText, { color: theme.mutedText }]}
           >
             {item.label}
           </Text>
-        </View>
-
-        <View style={homeStyles.timeRow}>
           <Text
             selectable={false}
             style={[homeStyles.timeText, { color: theme.text }]}
           >
             {item.time}
           </Text>
-
-          <Ionicons
-            name="musical-notes"
-            size={16}
-            color={theme.subtleText}
-            style={homeStyles.soundIcon}
-          />
         </View>
 
-        <Text
-          selectable={false}
-          style={[homeStyles.scheduleText, { color: theme.secondaryText }]}
-        >
-          {item.schedule} • {item.ringtone}
-        </Text>
-
-        {item.snoozeEnabled ? (
-          <Text
-            selectable={false}
-            style={[homeStyles.snoozeSummary, { color: theme.mutedText }]}
-          >
-            Snooze {item.snoozeInterval}m × {item.snoozeTimes}
-          </Text>
-        ) : null}
+        <Switch
+          value={item.isActive}
+          onValueChange={() => onToggle(item.id)}
+          trackColor={{
+            false: isDarkMode ? "#334155" : "#cbd5e1",
+            true: isDarkMode ? "#7f1d1d" : "#fecaca",
+          }}
+          thumbColor={thumbColor}
+          {...webSwitchProps}
+          accessibilityLabel={`Aktifkan atau nonaktifkan alarm ${item.time}`}
+        />
       </View>
 
-      {/* Tombol aksi cepat di sisi kanan: buka detail & hapus */}
-      <View style={homeStyles.cardActionsRow}>
-        {onInspect ? (
+      {/* Baris bawah: metadata jadwal/nada dering + sisa waktu di kiri, tombol Edit & Hapus di kanan */}
+      <View
+        style={[
+          homeStyles.alarmCardBottomRow,
+          { borderTopColor: theme.border },
+        ]}
+      >
+        <View style={homeStyles.alarmMetaGroup}>
+          <View style={homeStyles.scheduleMetaRow}>
+            <Ionicons
+              name="musical-notes-outline"
+              size={13}
+              color={theme.subtleText}
+            />
+            <Text
+              numberOfLines={1}
+              selectable={false}
+              style={[homeStyles.scheduleText, { color: theme.secondaryText }]}
+            >
+              {item.schedule} • {item.ringtone}
+            </Text>
+          </View>
+
+          <View style={homeStyles.badgeMetaRow}>
+            {item.isActive ? (
+              <Text
+                selectable={false}
+                style={[homeStyles.remainingTimeText, { color: theme.primary }]}
+              >
+                Aktif • {calculateRemainingTime(item.time, item.schedule)}
+              </Text>
+            ) : (
+              <Text
+                selectable={false}
+                style={[homeStyles.snoozeSummary, { color: theme.subtleText }]}
+              >
+                Nonaktif
+              </Text>
+            )}
+
+            {item.snoozeEnabled ? (
+              <Text
+                selectable={false}
+                style={[homeStyles.snoozeSummary, { color: theme.mutedText }]}
+              >
+                • Snooze {item.snoozeInterval}m × {item.snoozeTimes}
+              </Text>
+            ) : null}
+          </View>
+        </View>
+
+        <View style={homeStyles.cardActionsRow}>
           <Pressable
-            onPress={handleInspectPress}
-            style={homeStyles.actionIconButton}
-            hitSlop={8}
+            onPress={handleEditPress}
+            style={({ pressed }) => [
+              homeStyles.cardActionPill,
+              {
+                backgroundColor: theme.inputBackground,
+                borderColor: theme.border,
+                opacity: pressed ? 0.72 : 1,
+              },
+            ]}
+            hitSlop={6}
             accessibilityRole="button"
-            accessibilityLabel={`Lihat detail navigasi alarm ${item.time}`}
+            accessibilityLabel={`Edit alarm ${item.time}`}
           >
             <Ionicons
-              name="chevron-forward-circle-outline"
-              size={22}
+              name="create-outline"
+              size={17}
               color={theme.secondaryText}
             />
           </Pressable>
-        ) : null}
 
-        <Pressable
-          onPress={handleDeletePress}
-          style={homeStyles.actionIconButton}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={`Hapus alarm ${item.time}`}
-        >
-          <Ionicons
-            name="trash-outline"
-            size={20}
-            color={theme.subtleText}
-          />
-        </Pressable>
+          <Pressable
+            onPress={handleDeletePress}
+            style={({ pressed }) => [
+              homeStyles.cardActionPill,
+              {
+                backgroundColor: "rgba(239, 68, 68, 0.08)",
+                borderColor: "rgba(239, 68, 68, 0.25)",
+                opacity: pressed ? 0.72 : 1,
+              },
+            ]}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={`Hapus alarm ${item.time}`}
+          >
+            <Ionicons name="trash-outline" size={17} color="#ef4444" />
+          </Pressable>
+        </View>
       </View>
     </Pressable>
   );
 }
+
+export default React.memo(AlarmCard);

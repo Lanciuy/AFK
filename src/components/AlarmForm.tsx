@@ -1,4 +1,4 @@
-// Kontainer modal form input dan edit alarm bertahap (Wizard 3 Langkah)
+// Kontainer modal form input dan edit alarm bertahap (Wizard 3 Langkah) dengan state lokal terisolasi
 
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useRef, useState } from "react";
@@ -19,6 +19,7 @@ import {
   stopAlarmSoundAsync,
 } from "@/services/soundService";
 import { formStyles } from "@/styles/formStyles";
+import type { AlarmFormPayload, AlarmItem } from "@/types/alarm";
 
 import RingtonePickerModal from "./alarm-form/RingtonePickerModal";
 import StepScheduleAndRingtone from "./alarm-form/StepScheduleAndRingtone";
@@ -28,69 +29,46 @@ import WizardStepper from "./alarm-form/WizardStepper";
 
 interface AlarmFormProps {
   visible: boolean;
-  ringtoneModalVisible: boolean;
-  isEditing: boolean;
-  currentStep: number;
-  setCurrentStep: React.Dispatch<React.SetStateAction<number>>;
+  editingAlarm: AlarmItem | null;
   isSaving: boolean;
-
-  alarmName: string;
-  hour: string;
-  minute: string;
-  schedule: string;
-  ringtone: string;
-  snoozeEnabled: boolean;
-  snoozeInterval: string;
-  snoozeTimes: string;
-  formError: string;
-
   onClose: () => void;
-  onSave: () => void;
-  onRingtoneModalOpen: () => void;
-  onRingtoneModalClose: () => void;
-
-  setAlarmName: (value: string) => void;
-  setHour: (value: string) => void;
-  setMinute: (value: string) => void;
-  setSchedule: (value: string) => void;
-  setRingtone: (value: string) => void;
-  setSnoozeEnabled: (value: boolean) => void;
-  setSnoozeInterval: (value: string) => void;
-  setSnoozeTimes: (value: string) => void;
-  setFormError: (value: string) => void;
+  onSubmit: (payload: AlarmFormPayload) => Promise<void>;
 }
 
-export default function AlarmForm({
+function AlarmForm({
   visible,
-  ringtoneModalVisible,
-  isEditing,
-  currentStep,
-  setCurrentStep,
+  editingAlarm,
   isSaving,
-  alarmName,
-  hour,
-  minute,
-  schedule,
-  ringtone,
-  snoozeEnabled,
-  snoozeInterval,
-  snoozeTimes,
-  formError,
   onClose,
-  onSave,
-  onRingtoneModalOpen,
-  onRingtoneModalClose,
-  setAlarmName,
-  setHour,
-  setMinute,
-  setSchedule,
-  setRingtone,
-  setSnoozeEnabled,
-  setSnoozeInterval,
-  setSnoozeTimes,
-  setFormError,
+  onSubmit,
 }: AlarmFormProps) {
   const { theme } = useTheme();
+  const isEditing = editingAlarm !== null;
+
+  const [initialHour = "06", initialMinute = "30"] = (
+    editingAlarm?.time ?? "06:30"
+  ).split(":");
+
+  // State input form terisolasi di dalam modal agar ketikan tidak me-render ulang seluruh Beranda
+  const [currentStep, setCurrentStep] = useState<number>(1);
+  const [ringtoneModalVisible, setRingtoneModalVisible] = useState(false);
+  const [alarmName, setAlarmName] = useState(
+    editingAlarm?.label ?? "Bangun Pagi"
+  );
+  const [hour, setHour] = useState(initialHour);
+  const [minute, setMinute] = useState(initialMinute);
+  const [schedule, setSchedule] = useState(editingAlarm?.schedule ?? "Daily");
+  const [ringtone, setRingtone] = useState(editingAlarm?.ringtone ?? "Default");
+  const [snoozeEnabled, setSnoozeEnabled] = useState(
+    editingAlarm?.snoozeEnabled ?? false
+  );
+  const [snoozeInterval, setSnoozeInterval] = useState(
+    String(editingAlarm?.snoozeInterval ?? 5)
+  );
+  const [snoozeTimes, setSnoozeTimes] = useState(
+    String(editingAlarm?.snoozeTimes ?? 3)
+  );
+  const [formError, setFormError] = useState("");
 
   // Nama ringtone yang sedang diputar pratinjaunya dan referensi timer pratinjau
   const [previewingRingtone, setPreviewingRingtone] = useState<string | null>(
@@ -140,7 +118,7 @@ export default function AlarmForm({
       setFormError(err.message || "Gagal memutar pratinjau nada dering.");
     });
     setPreviewingRingtone(null);
-    onRingtoneModalClose();
+    setRingtoneModalVisible(false);
   };
 
   // Tutup modal pemilihan nada dering dan hentikan audio pratinjau
@@ -150,10 +128,10 @@ export default function AlarmForm({
       // Hentikan audio pratinjau saat modal ditutup
     });
     setPreviewingRingtone(null);
-    onRingtoneModalClose();
+    setRingtoneModalVisible(false);
   };
 
-  // Tutup form utama, hentikan suara, dan kembalikan stepper ke langkah pertama
+  // Tutup form utama dan hentikan suara pratinjau
   const handleModalClose = () => {
     if (isSaving) return;
     clearPreviewTimer();
@@ -161,8 +139,6 @@ export default function AlarmForm({
       // Hentikan audio pratinjau saat form ditutup
     });
     setPreviewingRingtone(null);
-    setCurrentStep(1);
-    setFormError("");
     onClose();
   };
 
@@ -193,6 +169,29 @@ export default function AlarmForm({
     if (isSaving) return;
     setFormError("");
     setCurrentStep((prev) => Math.max(prev - 1, 1));
+  };
+
+  // Kirim payload ke useAlarmManager dan tangkap pesan error validasi/DB di dalam form
+  const handleSavePress = () => {
+    if (isSaving) return;
+    setFormError("");
+
+    onSubmit({
+      alarmName,
+      hour,
+      minute,
+      schedule,
+      ringtone,
+      snoozeEnabled,
+      snoozeInterval,
+      snoozeTimes,
+    }).catch((error: unknown) => {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : "Gagal menyimpan alarm. Silakan coba lagi.";
+      setFormError(message);
+    });
   };
 
   return (
@@ -245,7 +244,7 @@ export default function AlarmForm({
                     ringtone={ringtone}
                     previewingRingtone={previewingRingtone}
                     setSchedule={setSchedule}
-                    onOpenRingtoneModal={onRingtoneModalOpen}
+                    onOpenRingtoneModal={() => setRingtoneModalVisible(true)}
                     onPreviewRingtone={handlePreviewRingtone}
                   />
                 )}
@@ -337,7 +336,7 @@ export default function AlarmForm({
                   </Pressable>
                 ) : (
                   <Pressable
-                    onPress={onSave}
+                    onPress={handleSavePress}
                     disabled={isSaving}
                     style={({ pressed }) => [
                       formStyles.modalButton,
@@ -369,7 +368,7 @@ export default function AlarmForm({
         </KeyboardAvoidingView>
       </Modal>
 
-      {/* Modal daftar pilihan 14 nada dering dan tes suara */}
+      {/* Modal daftar pilihan nada dering dan tes suara */}
       <RingtonePickerModal
         visible={ringtoneModalVisible}
         selectedRingtone={ringtone}
@@ -381,3 +380,5 @@ export default function AlarmForm({
     </>
   );
 }
+
+export default React.memo(AlarmForm);

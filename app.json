@@ -18,7 +18,8 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.lanciuy.project_mobile"
+      "package": "com.lanciuy.project_mobile",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
       "output": "static",
@@ -50,7 +51,16 @@
         {
           "motionPermission": "Izinkan $(PRODUCT_NAME) mengakses sensor gerak untuk fitur tantangan goyangkan perangkat saat alarm berbunyi."
         }
-      ]
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/images/android-icon-monochrome.png",
+          "color": "#e53e3e",
+          "defaultChannel": "default"
+        }
+      ],
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": true,

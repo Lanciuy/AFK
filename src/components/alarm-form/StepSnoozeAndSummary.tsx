@@ -91,7 +91,9 @@ export default function StepSnoozeAndSummary({
           <View style={formStyles.snoozeInputRow}>
             <TextInput
               value={snoozeInterval}
-              onChangeText={setSnoozeInterval}
+              onChangeText={(val) =>
+                setSnoozeInterval(val.replace(/[^0-9]/g, ""))
+              }
               style={[
                 formStyles.formInput,
                 formStyles.snoozeInput,
@@ -114,7 +116,9 @@ export default function StepSnoozeAndSummary({
           <View style={formStyles.snoozeInputRow}>
             <TextInput
               value={snoozeTimes}
-              onChangeText={setSnoozeTimes}
+              onChangeText={(val) =>
+                setSnoozeTimes(val.replace(/[^0-9]/g, ""))
+              }
               style={[
                 formStyles.formInput,
                 formStyles.snoozeInput,

@@ -92,6 +92,7 @@ export const QUICK_TIME_PRESETS = [
 // Daftar nama nada dering alarm
 export const RINGTONES: readonly string[] = [
   "Default",
+  "Offline Chime (Lokal)",
   "Alarm Classic",
   "Digital Beep",
   "Morning Chime",
