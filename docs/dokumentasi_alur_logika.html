@@ -250,7 +250,7 @@
       <tr>
         <td><code>expo-sensors</code></td>
         <td>Device Access Tambahan</td>
-        <td>Mengakses sensor <code>Accelerometer</code> untuk fitur tantangan <strong>Goyangkan HP</strong> (10 goyangan terkalibrasi) saat alarm berbunyi.</td>
+        <td>Mengakses sensor <code>Accelerometer</code> untuk tantangan <strong>Goyangkan HP</strong> dengan target adaptif (<code>6× / 10× / 15×</code> sesuai tingkat kesulitan).</td>
       </tr>
       <tr>
         <td><code>expo-haptics</code></td>
@@ -291,10 +291,10 @@
 
   <h3>3.1 Siklus Inisialisasi Sesi (<code>AuthContext.tsx</code>)</h3>
   <ol>
-    <li><strong>Bootstrap Provider:</strong> <code>ThemeProvider</code> membungkus <code>AuthProvider</code> yang menginisialisasi <code>isInitializing = true</code>.</li>
+    <li><strong>Bootstrap Provider:</strong> <code>ThemeProvider</code> membungkus <code>AuthProvider</code> (<code>isInitializing = true</code>) dan <code>NotificationProvider</code> sebelum merender <code>RootStack</code>.</li>
     <li><strong>Pembacaan Token:</strong> <code>supabase.auth.getSession()</code> membaca sesi tersimpan melalui <code>secureStorageAdapter.getItem()</code>.</li>
-    <li><strong>Langganan Real-time:</strong> <code>supabase.auth.onAuthStateChange()</code> menyinkronkan state <code>session</code> setiap terjadi Sign In, Sign Up, token refresh, atau Sign Out.</li>
-    <li><strong>Pembersihan Unmount:</strong> Efek React memakai flag <code>isMounted</code> serta memanggil <code>subscription.unsubscribe()</code> untuk mencegah pembaruan state setelah unmount.</li>
+    <li><strong>Langganan Real-time &amp; Validasi:</strong> <code>onAuthStateChange()</code> menyinkronkan <code>session</code>; input email divalidasi regex penuh dan dilindungi <code>authBusyRef</code>.</li>
+    <li><strong>Pembersihan Unmount &amp; Sign Out:</strong> Memakai flag <code>isMounted</code> + <code>unsubscribe()</code>; <code>signOutAsync()</code> membersihkan cache alarm &amp; jadwal notifikasi OS milik akun.</li>
   </ol>
 
   <h3>3.2 Route Protection Guard (<code>src/app/_layout.tsx</code>)</h3>
@@ -337,8 +337,8 @@ else if (session &amp;&amp; inAuthScreen) router.replace("/");</pre>
 
   <h3>4.1 Pemuatan &amp; Optimistic UI Update</h3>
   <ul>
-    <li><strong>Initial Fetch:</strong> Ketika <code>userId</code> tersedia dan <code>isConfigured</code> bernilai benar, hook memanggil <code>fetchUserAlarmsFromDbAsync(userId)</code> dengan batas 100 baris terurut menurun berdasarkan <code>created_at</code>.</li>
-    <li><strong>Optimistic Toggle &amp; Delete:</strong> Pada <code>toggleAlarm(id)</code> dan <code>deleteAlarm(id)</code>, state React lokal langsung diperbarui agar antarmuka terasa instan (ditambah umpan balik haptik ringan <code>triggerLightImpactAsync()</code>), sementara permintaan <code>UPDATE</code> / <code>DELETE</code> dikirim asinkron ke Supabase. Jika gagal, state dikembalikan (<em>rollback</em>) ke kondisi sebelumnya dan <code>syncError</code> ditampilkan.</li>
+    <li><strong>Initial Fetch &amp; Cache:</strong> Hook memanggil <code>fetchUserAlarmsFromDbAsync(userId)</code> (proyeksi <code>ALARM_SELECT_COLUMNS</code>, batas 100 baris, cache memori 2 menit via <code>getCachedUserAlarms</code>), lalu menjadwalkan <em>silent OS sync</em> tertunda <code>1,5 s</code>.</li>
+    <li><strong>Optimistic Toggle &amp; Delete:</strong> <code>toggleAlarm()</code> dan <code>deleteAlarm()</code> langsung memperbarui state lokal (+ haptik ringan); bila permintaan Supabase gagal, hanya item terdampak yang di-<em>rollback</em> dan <code>syncError</code> ditampilkan.</li>
   </ul>
 
   <h3>4.2 Validasi Bertahap Berbasis Promise (<code>alarmValidationService.ts</code>)</h3>
@@ -358,7 +358,7 @@ else if (session &amp;&amp; inAuthScreen) router.replace("/");</pre>
     <tbody>
       <tr>
         <td><strong>Step 1</strong></td>
-        <td>Nama alarm wajib berisi minimal 1 huruf (<code>/p{L}/u</code>); jam <code>00-23</code>; menit <code>00-59</code>.</td>
+        <td>Nama alarm wajib berisi minimal 1 huruf (<code>/\p{L}/u</code>); jam <code>00-23</code>; menit <code>00-59</code>.</td>
         <td><code>StepTimeAndLabel.tsx</code></td>
       </tr>
       <tr>
@@ -405,7 +405,7 @@ else if (session &amp;&amp; inAuthScreen) router.replace("/");</pre>
   <ol>
     <li><strong>Verifikasi Layanan GPS Native:</strong> Pada platform selain Web, fungsi memanggil <code>Location.hasServicesEnabledAsync()</code>. Jika GPS sistem dalam keadaan mati, fungsi menghentikan eksekusi dan menampilkan pesan instruksi yang jelas.</li>
     <li><strong>Permintaan Izin Foreground:</strong> Memanggil <code>Location.requestForegroundPermissionsAsync()</code>. Jika status bukan <code>GRANTED</code>, sistem memeriksa flag <code>canAskAgain</code> untuk membedakan penolakan sementara dan penolakan permanen.</li>
-    <li><strong>Pengambilan Koordinat:</strong> Memanggil <code>Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })</code>. Apabila pembacaan aktif gagal atau terganggu sinyal dalam ruangan, sistem otomatis mencoba <code>Location.getLastKnownPositionAsync()</code> sebelum melempar error.</li>
+    <li><strong>Pengambilan Koordinat (Timeout 10s):</strong> Memanggil <code>getCurrentPositionAsync({ accuracy: Balanced })</code> dengan batas <code>Promise.race</code> 10 detik. Bila gagal/timeout di dalam ruangan, otomatis mencoba <code>getLastKnownPositionAsync()</code>.</li>
     <li><strong>Reverse Geocoding Terisolasi:</strong> Koordinat diterjemahkan ke nama kecamatan/kota menggunakan <code>Location.reverseGeocodeAsync({ latitude, longitude })</code> di dalam blok <code>try/catch</code> terpisah. Jika layanan geocoder gagal atau berjalan di Web, nama wilayah tetap terbentuk secara aman sebagai <code>GPS (lat, lon)</code> tanpa menggagalkan permintaan cuaca.</li>
   </ol>
 
@@ -423,10 +423,9 @@ loadWeather(currentGpsLocation, requestId);</pre>
 
   <h3>5.3 Integrasi Open-Meteo REST API (<code>briefingService.ts</code>)</h3>
   <p>
-    Objek <code>WeatherLocationOption</code> (baik statis maupun hasil GPS dengan <code>isGps: true</code>) dikirim ke
-    <code>fetchExternalMorningBriefingAsync()</code> yang memanggil endpoint Open-Meteo dengan parameter
-    <code>latitude</code>, <code>longitude</code>, <code>current_weather=true</code>, dan <code>timezone=auto</code>,
-    lalu mengonversi kode WMO melalui <code>mapWeatherCodeToLabel()</code>.
+    Objek <code>WeatherLocationOption</code> dikirim ke <code>fetchExternalMorningBriefingAsync()</code> dengan timeout
+    <code>AbortController</code> 10 detik, validasi <code>Number.isFinite</code>, dan cache memori 3 menit (maks. 20 entri).
+    Kode WMO diterjemahkan oleh <code>mapWeatherCodeToLabel()</code> dan saran praktis oleh <code>getMorningWeatherTip()</code>.
   </p>
 </section>
 
@@ -445,17 +444,17 @@ loadWeather(currentGpsLocation, requestId);</pre>
 
   <div class="grid-2">
     <div class="card">
-      <h3>A. Audio &amp; Haptik Ritmis</h3>
+      <h3>A. Audio Offline-Safe &amp; Haptik</h3>
       <ul>
-        <li><code>soundService.ts</code> (<code>expo-audio</code>): Mengatur <code>playsInSilentMode: true</code> dan memutar nada dering secara <code>loop = true</code>.</li>
-        <li><code>hapticsService.ts</code> (<code>expo-haptics</code>): Memicu <code>triggerAlarmPulseAsync()</code> setiap 1 detik saat timer berjalan, serta <code>triggerSuccessHapticAsync()</code> / <code>triggerErrorHapticAsync()</code> saat tantangan selesai atau gagal.</li>
+        <li><code>soundService.ts</code> (<code>expo-audio</code>): <code>playsInSilentMode: true</code>, <em>gentle fade-in</em>, watchdog <code>2,5 s</code> dengan fallback <code>offline-alarm.wav</code>.</li>
+        <li><code>hapticsService.ts</code> (<code>expo-haptics</code>): Pulsa peringatan 1 detik saat dering serta umpan balik sukses/error saat verifikasi tantangan.</li>
       </ul>
     </div>
     <div class="card">
-      <h3>B. Dua Mode Tantangan Bangun</h3>
+      <h3>B. Dua Mode Tantangan Adaptif</h3>
       <ul>
-        <li><strong>Mode Hitung Matematika:</strong> Pengguna menyelesaikan persamaan acak dari <code>generateMathQuestion()</code> pada komponen <code>MathChallengeBox.tsx</code>.</li>
-        <li><strong>Mode Goyangkan HP:</strong> Pengguna menggoyangkan perangkat 10 kali untuk memicu penghentian alarm otomatis melalui <code>ShakeChallengeBox.tsx</code>.</li>
+        <li><strong>Matematika:</strong> Soal acak dari <code>generateMathQuestion()</code> (<code>Mudah/Sedang/Sulit</code>) pada <code>MathChallengeBox.tsx</code>.</li>
+        <li><strong>Goyangkan HP:</strong> Target adaptif <code>6× / 10× / 15×</code> goyangan terkalibrasi melalui <code>ShakeChallengeBox.tsx</code>.</li>
       </ul>
     </div>
   </div>
@@ -476,11 +475,11 @@ export function isValidShakeSample(magnitude: number, nowMs: number, lastShakeMs
   return nowMs - lastShakeMs &gt;= 300;        // Debounce 300ms mencegah hitungan ganda per ayunan
 }</pre>
 
-  <h3>6.2 Siklus Listener, Ref Sinkron &amp; Fallback Sensor</h3>
+  <h3>6.2 Siklus Listener, Throttling &amp; Penguncian Dering</h3>
   <ul>
-    <li><strong>Pemeriksaan Ketersediaan:</strong> Sebelum mendaftarkan listener, sistem memanggil <code>Accelerometer.isAvailableAsync()</code>. Jika perangkat/browser Web mengembalikan <code>false</code>, komponen <code>ShakeChallengeBox</code> menampilkan pesan pemberitahuan serta tombol langsung <strong>Beralih ke Tantangan Matematika</strong> agar pengguna tidak terkunci.</li>
-    <li><strong>Sinkronisasi Ref:</strong> Penghitung <code>shakeCountRef</code> dan cap waktu <code>lastShakeMsRef</code> disimpan dalam <code>useRef</code> agar pembacaan di dalam callback sensor selalu mutakhir tanpa mendaftarkan ulang listener di setiap perubahan state.</li>
-    <li><strong>Pembersihan Otomatis:</strong> Ketika <code>shakeCount &gt;= 10</code>, listener langsung dilepas (<code>subscription.remove()</code>), audio dihentikan via <code>stopAlarmSoundAsync()</code>, dan haptik sukses dipicu.</li>
+    <li><strong>Pemeriksaan Ketersediaan:</strong> <code>Accelerometer.isAvailableAsync()</code> mendeteksi sensor tidak tersedia (Web/Simulator) lalu menyediakan tombol langsung <strong>Beralih ke Tantangan Matematika</strong>.</li>
+    <li><strong>Ref Sinkron &amp; UI Throttle:</strong> <code>shakeCountRef</code> / <code>lastShakeMsRef</code> mencegah hitungan ganda; angka G-force di-throttle tiap <code>250 ms</code> agar UI tetap ringan.</li>
+    <li><strong>Cold-Start &amp; Kunci Kembali:</strong> Auto-trigger menunggu preferensi selesai dimuat, tombol kembali Android (<code>BackHandler</code>) dikunci saat berdering, dan listener dilepas otomatis saat target <code>6×/10×/15×</code> tercapai.</li>
   </ul>
 </section>
 
@@ -550,7 +549,7 @@ export function isValidShakeSample(magnitude: number, nowMs: number, lastShakeMs
       <line x1="512" y1="217" x2="546" y2="217" stroke="#4a154b" stroke-width="1.8" marker-end="url(#arrow)" />
 
       <rect x="548" y="194" width="138" height="46" rx="8" fill="#10b981" />
-      <text x="617" y="213" font-size="10" font-weight="bold" fill="#fff" text-anchor="middle">Count == 10</text>
+      <text x="617" y="213" font-size="10" font-weight="bold" fill="#fff" text-anchor="middle">Count == Target</text>
       <text x="617" y="227" font-size="9" fill="#ecfdf5" text-anchor="middle">Stop Audio + Success Haptic</text>
 
       <line x1="248" y1="240" x2="248" y2="262" stroke="#e53e3e" stroke-width="1.6" marker-end="url(#arrow)" />
@@ -613,18 +612,38 @@ export function isValidShakeSample(magnitude: number, nowMs: number, lastShakeMs
       <tr>
         <td>Kegagalan sinkronisasi CRUD Supabase</td>
         <td><code>useAlarmManager.ts</code></td>
-        <td>Melakukan <em>rollback</em> state alarm lokal ke daftar sebelumnya dan menampilkan banner peringatan <code>syncError</code>.</td>
+        <td><em>Rollback</em> item terdampak tanpa menimpa daftar terbaru dan tampilkan banner <code>syncError</code>.</td>
+      </tr>
+      <tr>
+        <td>Notifikasi berulang hari ke-2+ / ID sama</td>
+        <td><code>NotificationContext.tsx</code></td>
+        <td>Kunci deduplikasi &amp; <code>triggerNonce</code> memakai stempel <code>notification.date</code> (maks. 100 entri di memori).</td>
+      </tr>
+      <tr>
+        <td>Cold-start sebelum router/sesi siap</td>
+        <td><code>NotificationContext.tsx</code></td>
+        <td>Menunggu <code>!isInitializing &amp;&amp; isAuthenticated &amp;&amp; isNavigationReady</code> (<code>useRootNavigationState</code>).</td>
+      </tr>
+      <tr>
+        <td>Stream audio remote macet / offline</td>
+        <td><code>soundService.ts</code></td>
+        <td>Watchdog <code>2,5 s</code> otomatis mengalihkan pemutaran ke aset lokal <code>offline-alarm.wav</code>.</td>
+      </tr>
+      <tr>
+        <td>Streak bangun terputus &gt;1 hari</td>
+        <td><code>wakeStatsService.ts</code></td>
+        <td>Otomatis menormalkan <code>currentStreak = 0</code> sambil mempertahankan <code>bestStreak</code>.</td>
       </tr>
     </tbody>
   </table>
 
   <h2>9. Verifikasi Teknis &amp; Validasi Build</h2>
   <div class="card">
-    <p>Pemeriksaan statis dan diagnostik dijalankan untuk memastikan integrasi seluruh fitur berjalan tanpa regresi tipe atau konfigurasi:</p>
+    <p>Pemeriksaan statis, bundling, dan pengujian logika dijalankan untuk memastikan seluruh modul bebas regresi:</p>
     <ul>
-      <li><span class="badge badge-ok">PASS</span> <strong>TypeScript Strict Check:</strong> <code>npx tsc --noEmit</code> memvalidasi keamanan tipe seluruh modul (Modul 1–6) termasuk <code>locationService</code>, <code>hapticsService</code>, <code>notificationService</code>, dan hook terkait.</li>
-      <li><span class="badge badge-ok">PASS</span> <strong>Expo ESLint Check:</strong> <code>npx expo lint</code> memverifikasi kepatuhan aturan hook React, impor bersih, dan standar Expo SDK 58.</li>
-      <li><span class="badge badge-ok">PASS</span> <strong>Konfigurasi Native Plugin:</strong> <code>app.json</code> mendaftarkan plugin <code>expo-location</code>, <code>expo-sensors</code>, dan <code>expo-notifications</code> beserta kredensial FCM (<code>google-services.json</code>).</li>
+      <li><span class="badge badge-ok">PASS</span> <strong>TypeScript &amp; ESLint:</strong> <code>npx tsc --noEmit</code> (0 error) dan <code>npx expo lint</code> (0 error/warning).</li>
+      <li><span class="badge badge-ok">PASS</span> <strong>Expo Doctor &amp; Web Export:</strong> <code>npx expo-doctor</code> (20/20 lulus) dan <code>npx expo export --platform web</code> (1.444 modul &amp; 8 rute statis).</li>
+      <li><span class="badge badge-ok">PASS</span> <strong>Edge-Case Test Suite:</strong> 12/12 pengujian otomatis lulus (<code>timeUtils</code>, 300 soal <code>mathChallengeUtils</code>, <code>shakeChallengeUtils</code>, <code>alarmValidationService</code>).</li>
     </ul>
   </div>
 </section>
@@ -676,7 +695,7 @@ export function isValidShakeSample(magnitude: number, nowMs: number, lastShakeMs
       <tr>
         <td><strong>Snooze Simulasi</strong></td>
         <td><code>TIME_INTERVAL</code></td>
-        <td>Dipicu oleh <code>scheduleSnoozeNotificationAsync()</code> sesuai interval menit saat tombol Tunda ditekan.</td>
+        <td>Dipicu oleh <code>scheduleSnoozeNotificationAsync()</code> di channel Android prioritas tinggi <code>ALARM_CHANNEL_ID</code> sesuai interval menit.</td>
       </tr>
     </tbody>
   </table>
@@ -690,8 +709,8 @@ export function isValidShakeSample(magnitude: number, nowMs: number, lastShakeMs
   <ul>
     <li><strong>Registrasi Token Push:</strong> Memeriksa <code>Device.isDevice</code>, membuat saluran Android prioritas <code>MAX</code> (<code>default</code> dan <code>alarm-alerts</code>), meminta izin OS, lalu memanggil <code>Notifications.getExpoPushTokenAsync({ projectId })</code>.</li>
     <li><strong>Pengujian Push Jarak Jauh:</strong> Tab <em>Uji Remote</em> mengirim HTTP POST langsung ke <code>https://exp.host/--/api/v2/push/send</code> dengan pratinjau JSON dinamis, pengisian otomatis token perangkat, serta tautan ke <em>Expo Push Tool</em>.</li>
-    <li><strong>3 Listener Siklus Hidup Global:</strong> <code>NotificationProvider</code> mendaftarkan <em>Cold-Start</em> (<code>getLastNotificationResponse()</code> + <code>clearLastNotificationResponse()</code>), <em>Foreground</em> (<code>addNotificationReceivedListener</code>), dan <em>Background Tap</em> (<code>addNotificationResponseReceivedListener</code>). Semua langganan dibersihkan via <code>.remove()</code> saat unmount.</li>
-    <li><strong>Route Guard &amp; Auto-Trigger Dering:</strong> Bila notifikasi diketuk sebelum sesi siap, tujuan ditahan di <code>pendingRouteRef</code>. Saat notifikasi tiba (<em>Foreground</em>) atau diketuk, layar otomatis menuju <code>/alarm-detail</code> dengan panel tantangan di posisi atas sesuai preferensi di <code>/settings</code> (<code>preferencesService.ts</code>), dan <code>syncAllActiveAlarmsAsync()</code> menyinkronkan ulang seluruh alarm aktif ke OS.</li>
+    <li><strong>3 Listener Siklus Hidup Global:</strong> <code>NotificationProvider</code> mendaftarkan <em>Cold-Start</em> (<code>useLastNotificationResponse()</code> + fallback <code>getLastNotificationResponse()</code>), <em>Foreground</em>, dan <em>Background Tap</em>. Stempel <code>notification.date</code> menjaga pengulangan harian/mingguan tetap terpicu, dan semua langganan dibersihkan via <code>.remove()</code>.</li>
+    <li><strong>Route Guard &amp; Sinkronisasi OS:</strong> Bila notifikasi diketuk sebelum sesi/router siap, permintaan ditahan di state <code>pendingRoute</code>. Saat notifikasi tiba/diketuk, layar menuju <code>/alarm-detail</code> dengan preferensi tersimpan; <code>syncMissingActiveAlarmsSilentlyAsync()</code> memverifikasi antrean OS <em>live</em> dan <code>syncAllActiveAlarmsAsync()</code> menyinkronkan ulang seluruh alarm aktif.</li>
   </ul>
 
   <div class="card card-accent">
