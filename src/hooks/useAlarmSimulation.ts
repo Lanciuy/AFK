@@ -38,7 +38,8 @@ import {
 
 export function useAlarmSimulation(
   ringtoneName: string,
-  autoTriggerNonce?: string
+  autoTriggerNonce?: string,
+  onRingStart?: () => void
 ) {
   // State status dering simulasi, mode tantangan, tingkat kesulitan, dan penghitung detik berjalan
   const [isSimulating, setIsSimulating] = useState(false);
@@ -63,14 +64,25 @@ export function useAlarmSimulation(
     null
   );
 
-  // Referensi sinkron untuk mencegah hitungan ganda dan pembacaan state usang di callback sensor
+  // Referensi sinkron untuk mencegah hitungan ganda dan pembacaan state usang di callback sensor/effect
   const lastShakeMsRef = useRef(0);
   const lastGForceUiUpdateMsRef = useRef(0);
   const shakeCountRef = useRef(0);
   const elapsedSecondsRef = useRef(0);
   const fadeInVolumeRef = useRef(true);
+  const difficultyRef = useRef<AlarmChallengeDifficulty>("medium");
+  const isSimulatingRef = useRef(false);
   const hasManualModeChangeRef = useRef(false);
   const handledTriggerNonceRef = useRef<string | null>(null);
+  const onRingStartRef = useRef<(() => void) | undefined>(onRingStart);
+
+  useEffect(() => {
+    onRingStartRef.current = onRingStart;
+  }, [onRingStart]);
+
+  useEffect(() => {
+    isSimulatingRef.current = isSimulating;
+  }, [isSimulating]);
 
   // Muat preferensi mode tantangan, tingkat kesulitan, dan fade-in audio dari pengaturan pengguna
   useEffect(() => {
@@ -85,8 +97,11 @@ export function useAlarmSimulation(
           return;
         }
         fadeInVolumeRef.current = savedFadeIn;
+        difficultyRef.current = savedDifficulty;
         setDifficulty(savedDifficulty);
-        setMathQuestion(generateMathQuestion(savedDifficulty));
+        if (!isSimulatingRef.current) {
+          setMathQuestion(generateMathQuestion(savedDifficulty));
+        }
         if (!hasManualModeChangeRef.current) {
           setChallengeModeState(savedMode);
         }
@@ -100,30 +115,54 @@ export function useAlarmSimulation(
     };
   }, []);
 
-  // Nyalakan alarm otomatis saat halaman dibuka langsung oleh notifikasi alarm
+  // Nyalakan alarm otomatis saat halaman dibuka langsung oleh notifikasi alarm setelah preferensi dimuat
   useEffect(() => {
-    if (!autoTriggerNonce || handledTriggerNonceRef.current === autoTriggerNonce) {
+    if (
+      !autoTriggerNonce ||
+      handledTriggerNonceRef.current === autoTriggerNonce
+    ) {
       return;
     }
 
-    handledTriggerNonceRef.current = autoTriggerNonce;
-    const timer = setTimeout(() => {
-      setMathQuestion(generateMathQuestion(difficulty));
-      setUserAnswer("");
-      setChallengeError(null);
-      setElapsedSeconds(0);
-      elapsedSecondsRef.current = 0;
-      setShakeCount(0);
-      shakeCountRef.current = 0;
-      lastShakeMsRef.current = 0;
-      setCurrentGForce(1);
-      setIsSimulating(true);
-    }, 0);
+    let isCancelled = false;
+
+    Promise.all([
+      getDefaultChallengeModeAsync(),
+      getChallengeDifficultyAsync(),
+      getFadeInVolumeAsync(),
+    ])
+      .catch(() => ["math", "medium", true] as const)
+      .then(([savedMode, savedDifficulty, savedFadeIn]) => {
+        if (
+          isCancelled ||
+          handledTriggerNonceRef.current === autoTriggerNonce
+        ) {
+          return;
+        }
+        handledTriggerNonceRef.current = autoTriggerNonce;
+        fadeInVolumeRef.current = savedFadeIn;
+        difficultyRef.current = savedDifficulty;
+        setDifficulty(savedDifficulty);
+        if (!hasManualModeChangeRef.current) {
+          setChallengeModeState(savedMode);
+        }
+        setMathQuestion(generateMathQuestion(savedDifficulty));
+        setUserAnswer("");
+        setChallengeError(null);
+        setElapsedSeconds(0);
+        elapsedSecondsRef.current = 0;
+        setShakeCount(0);
+        shakeCountRef.current = 0;
+        lastShakeMsRef.current = 0;
+        setCurrentGForce(1);
+        onRingStartRef.current?.();
+        setIsSimulating(true);
+      });
 
     return () => {
-      clearTimeout(timer);
+      isCancelled = true;
     };
-  }, [autoTriggerNonce, difficulty]);
+  }, [autoTriggerNonce]);
 
   // Menghentikan simulasi secara bersih setelah tantangan terpenuhi dan mencatat streak bangun
   const completeAndStopSimulation = useCallback(() => {
@@ -279,6 +318,7 @@ export function useAlarmSimulation(
   // Memulai simulasi dering alarm dan menyiapkan soal/progres tantangan baru
   const startSimulation = () => {
     void triggerLightImpactAsync();
+    onRingStartRef.current?.();
     elapsedSecondsRef.current = 0;
     setMathQuestion(generateMathQuestion(difficulty));
     setUserAnswer("");

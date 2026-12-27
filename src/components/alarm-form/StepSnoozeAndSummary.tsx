@@ -188,7 +188,7 @@ export default function StepSnoozeAndSummary({
           </Text>
           <Text style={[formStyles.summaryValue, { color: theme.text }]}>
             {snoozeEnabled
-              ? `${snoozeInterval}m × ${snoozeTimes} kali`
+              ? `${snoozeInterval || "-"}m × ${snoozeTimes || "-"} kali`
               : "Tidak aktif"}
           </Text>
         </View>

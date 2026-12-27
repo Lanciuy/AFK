@@ -58,7 +58,7 @@ export default function RegisterScreen() {
       return;
     }
 
-    signUpWithEmailAsync(email, password, fullName);
+    void signUpWithEmailAsync(email, password, fullName);
   };
 
   const displayedError = localError ?? authError;
@@ -96,7 +96,7 @@ export default function RegisterScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <ScrollView
           style={[
@@ -157,7 +157,11 @@ export default function RegisterScreen() {
               >
                 <TextInput
                   value={fullName}
-                  onChangeText={setFullName}
+                  onChangeText={(text) => {
+                    if (localError) setLocalError(null);
+                    if (authError || authNotice) clearAuthMessages();
+                    setFullName(text);
+                  }}
                   placeholder="Contoh: Budi Santoso"
                   placeholderTextColor={theme.mutedText}
                   editable={!isAuthLoading}
@@ -183,7 +187,11 @@ export default function RegisterScreen() {
               >
                 <TextInput
                   value={email}
-                  onChangeText={setEmail}
+                  onChangeText={(text) => {
+                    if (localError) setLocalError(null);
+                    if (authError || authNotice) clearAuthMessages();
+                    setEmail(text);
+                  }}
                   placeholder="nama@email.com"
                   placeholderTextColor={theme.mutedText}
                   keyboardType="email-address"
@@ -212,7 +220,11 @@ export default function RegisterScreen() {
               >
                 <TextInput
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={(text) => {
+                    if (localError) setLocalError(null);
+                    if (authError || authNotice) clearAuthMessages();
+                    setPassword(text);
+                  }}
                   placeholder="Buat kata sandi"
                   placeholderTextColor={theme.mutedText}
                   secureTextEntry={!showPassword}
@@ -225,6 +237,7 @@ export default function RegisterScreen() {
                   onPress={() => setShowPassword((prev) => !prev)}
                   style={authStyles.passwordToggle}
                   accessibilityRole="button"
+                  accessibilityLabel="Tampilkan atau sembunyikan kata sandi"
                 >
                   <Ionicons
                     name={showPassword ? "eye-off-outline" : "eye-outline"}
@@ -251,7 +264,11 @@ export default function RegisterScreen() {
               >
                 <TextInput
                   value={confirmPassword}
-                  onChangeText={setConfirmPassword}
+                  onChangeText={(text) => {
+                    if (localError) setLocalError(null);
+                    if (authError || authNotice) clearAuthMessages();
+                    setConfirmPassword(text);
+                  }}
                   placeholder="Ulangi kata sandi"
                   placeholderTextColor={theme.mutedText}
                   secureTextEntry={!showPassword}

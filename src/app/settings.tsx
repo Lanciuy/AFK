@@ -1,8 +1,8 @@
 // Halaman Pengaturan & Profil: ringkasan akun, preferensi alarm & tema, sinkronisasi OS, dan keluar akun
 
 import { Ionicons } from "@expo/vector-icons";
-import { router } from "expo-router";
-import React, { useEffect, useState } from "react";
+import { router, useFocusEffect } from "expo-router";
+import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -86,59 +86,66 @@ export default function SettingsScreen() {
     text: string;
   } | null>(null);
 
-  // Muat preferensi lokal dan statistik alarm akun aktif
-  useEffect(() => {
-    let isMounted = true;
+  // Segarkan statistik, preferensi, dan antrean OS setiap kali halaman Pengaturan kembali difokuskan
+  useFocusEffect(
+    useCallback(() => {
+      let isActive = true;
 
-    Promise.all([
-      getDefaultChallengeModeAsync(),
-      getChallengeDifficultyAsync(),
-      getFadeInVolumeAsync(),
-      getAutoOpenOnForegroundAlarmAsync(),
-      getWakeStatsAsync(),
-      refreshScheduledNotificationsAsync(),
-    ])
-      .then(
-        ([
-          savedChallenge,
-          savedDifficulty,
-          savedFadeIn,
-          savedAutoOpen,
-          savedStats,
-        ]) => {
-          if (!isMounted) return;
-          setDefaultChallenge(savedChallenge);
-          setDifficulty(savedDifficulty);
-          setFadeInVolume(savedFadeIn);
-          setAutoOpenFg(savedAutoOpen);
-          setWakeStats(savedStats);
-        }
-      )
-      .catch(() => {
-        // Gunakan nilai default jika pembacaan preferensi gagal
-      });
-
-    if (userId && isConfigured && !getCachedUserAlarms(userId)) {
-      Promise.resolve()
-        .then(() => {
-          if (isMounted) setIsLoadingStats(true);
-          return fetchUserAlarmsFromDbAsync(userId);
-        })
-        .then((remoteAlarms) => {
-          if (isMounted) setAlarms(remoteAlarms);
-        })
+      Promise.all([
+        getDefaultChallengeModeAsync(),
+        getChallengeDifficultyAsync(),
+        getFadeInVolumeAsync(),
+        getAutoOpenOnForegroundAlarmAsync(),
+        getWakeStatsAsync(),
+        refreshScheduledNotificationsAsync(),
+      ])
+        .then(
+          ([
+            savedChallenge,
+            savedDifficulty,
+            savedFadeIn,
+            savedAutoOpen,
+            savedStats,
+          ]) => {
+            if (!isActive) return;
+            setDefaultChallenge(savedChallenge);
+            setDifficulty(savedDifficulty);
+            setFadeInVolume(savedFadeIn);
+            setAutoOpenFg(savedAutoOpen);
+            setWakeStats(savedStats);
+          }
+        )
         .catch(() => {
-          // Biarkan statistik bernilai 0 jika gagal terhubung ke cloud
-        })
-        .finally(() => {
-          if (isMounted) setIsLoadingStats(false);
+          // Gunakan nilai default jika pembacaan preferensi gagal
         });
-    }
 
-    return () => {
-      isMounted = false;
-    };
-  }, [userId, isConfigured, refreshScheduledNotificationsAsync]);
+      if (userId && isConfigured) {
+        const cached = getCachedUserAlarms(userId);
+        if (cached) {
+          setAlarms(cached);
+        } else {
+          Promise.resolve()
+            .then(() => {
+              if (isActive) setIsLoadingStats(true);
+              return fetchUserAlarmsFromDbAsync(userId);
+            })
+            .then((remoteAlarms) => {
+              if (isActive) setAlarms(remoteAlarms);
+            })
+            .catch(() => {
+              // Biarkan statistik bernilai sebelumnya jika gagal terhubung ke cloud
+            })
+            .finally(() => {
+              if (isActive) setIsLoadingStats(false);
+            });
+        }
+      }
+
+      return () => {
+        isActive = false;
+      };
+    }, [userId, isConfigured, refreshScheduledNotificationsAsync])
+  );
 
   const totalAlarms = alarms.length;
   const activeAlarms = alarms.filter((item) => item.isActive).length;
@@ -276,6 +283,8 @@ export default function SettingsScreen() {
 
   const switchThumbColor = (active: boolean) =>
     active ? theme.primary : isDarkMode ? "#64748b" : "#f1f5f9";
+  const webSwitchProps = (active: boolean) =>
+    Platform.OS === "web" ? { activeThumbColor: switchThumbColor(active) } : {};
 
   return (
     <SafeAreaView
@@ -600,6 +609,7 @@ export default function SettingsScreen() {
                 true: isDarkMode ? "#7f1d1d" : "#fecaca",
               }}
               thumbColor={switchThumbColor(isDarkMode)}
+              {...webSwitchProps(isDarkMode)}
               accessibilityLabel="Aktifkan Mode Gelap"
             />
           </View>
@@ -816,6 +826,7 @@ export default function SettingsScreen() {
                 true: isDarkMode ? "#7f1d1d" : "#fecaca",
               }}
               thumbColor={switchThumbColor(fadeInVolume)}
+              {...webSwitchProps(fadeInVolume)}
               accessibilityLabel="Aktifkan volume naik bertahap"
             />
           </View>
@@ -851,6 +862,7 @@ export default function SettingsScreen() {
                 true: isDarkMode ? "#7f1d1d" : "#fecaca",
               }}
               thumbColor={switchThumbColor(autoOpenFg)}
+              {...webSwitchProps(autoOpenFg)}
               accessibilityLabel="Buka layar dering otomatis saat foreground"
             />
           </View>

@@ -44,10 +44,35 @@ async function persistWakeStatsAsync(stats: WakeStats): Promise<WakeStats> {
   return stats;
 }
 
+// Membaca angka non-negatif valid dari hasil parsing JSON penyimpanan lokal
+function sanitizeNonNegativeNumber(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? value
+    : 0;
+}
+
+// Menormalkan streak saat hari ini atau kemarin belum memiliki penyelesaian
+function normalizeActiveStreak(stats: WakeStats, now: Date): WakeStats {
+  const todayKey = toLocalDateKey(now);
+  const yesterday = new Date(now.getTime());
+  yesterday.setDate(now.getDate() - 1);
+  const yesterdayKey = toLocalDateKey(yesterday);
+
+  if (
+    stats.lastCompletedDate !== todayKey &&
+    stats.lastCompletedDate !== yesterdayKey
+  ) {
+    return { ...stats, currentStreak: 0 };
+  }
+  return { ...stats };
+}
+
 // Membaca statistik bangun pagi dari cache memori atau penyimpanan lokal perangkat
-export async function getWakeStatsAsync(): Promise<WakeStats> {
+export async function getWakeStatsAsync(
+  now: Date = new Date()
+): Promise<WakeStats> {
   if (cachedWakeStats !== null) {
-    return { ...cachedWakeStats };
+    return normalizeActiveStreak(cachedWakeStats, now);
   }
 
   try {
@@ -58,23 +83,19 @@ export async function getWakeStatsAsync(): Promise<WakeStats> {
     }
     const parsed = JSON.parse(raw) as Partial<WakeStats>;
     cachedWakeStats = {
-      currentStreak:
-        typeof parsed.currentStreak === "number" ? parsed.currentStreak : 0,
-      bestStreak: typeof parsed.bestStreak === "number" ? parsed.bestStreak : 0,
-      totalCompleted:
-        typeof parsed.totalCompleted === "number" ? parsed.totalCompleted : 0,
-      totalSnoozes:
-        typeof parsed.totalSnoozes === "number" ? parsed.totalSnoozes : 0,
-      totalElapsedSeconds:
-        typeof parsed.totalElapsedSeconds === "number"
-          ? parsed.totalElapsedSeconds
-          : 0,
+      currentStreak: sanitizeNonNegativeNumber(parsed.currentStreak),
+      bestStreak: sanitizeNonNegativeNumber(parsed.bestStreak),
+      totalCompleted: sanitizeNonNegativeNumber(parsed.totalCompleted),
+      totalSnoozes: sanitizeNonNegativeNumber(parsed.totalSnoozes),
+      totalElapsedSeconds: sanitizeNonNegativeNumber(
+        parsed.totalElapsedSeconds
+      ),
       lastCompletedDate:
         typeof parsed.lastCompletedDate === "string"
           ? parsed.lastCompletedDate
           : null,
     };
-    return { ...cachedWakeStats };
+    return normalizeActiveStreak(cachedWakeStats, now);
   } catch {
     cachedWakeStats = { ...DEFAULT_WAKE_STATS };
     return { ...cachedWakeStats };
@@ -83,10 +104,10 @@ export async function getWakeStatsAsync(): Promise<WakeStats> {
 
 // Mencatat keberhasilan menyelesaikan tantangan bangun pagi dan memperbarui streak harian
 export async function recordWakeSuccessAsync(
-  elapsedSeconds: number
+  elapsedSeconds: number,
+  now: Date = new Date()
 ): Promise<WakeStats> {
-  const prev = await getWakeStatsAsync();
-  const now = new Date();
+  const prev = await getWakeStatsAsync(now);
   const todayKey = toLocalDateKey(now);
 
   const yesterday = new Date(now.getTime());
@@ -102,13 +123,16 @@ export async function recordWakeSuccessAsync(
     nextStreak = 1;
   }
 
+  const safeElapsed = Number.isFinite(elapsedSeconds)
+    ? Math.max(0, Math.round(elapsedSeconds))
+    : 0;
+
   const nextStats: WakeStats = {
     currentStreak: nextStreak,
     bestStreak: Math.max(prev.bestStreak, nextStreak),
     totalCompleted: prev.totalCompleted + 1,
     totalSnoozes: prev.totalSnoozes,
-    totalElapsedSeconds:
-      prev.totalElapsedSeconds + Math.max(0, Math.round(elapsedSeconds)),
+    totalElapsedSeconds: prev.totalElapsedSeconds + safeElapsed,
     lastCompletedDate: todayKey,
   };
 

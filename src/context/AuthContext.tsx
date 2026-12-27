@@ -7,6 +7,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { clearUserAlarmsCache } from "@/services/alarmRepositoryService";
@@ -32,6 +33,7 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // Menerjemahkan pesan error autentikasi Supabase ke Bahasa Indonesia untuk UI
 function formatSupabaseAuthError(rawMessage: string): string {
@@ -61,6 +63,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthLoading, setIsAuthLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const authBusyRef = useRef(false);
 
   // Memuat sesi tersimpan dari SecureStore dan berlangganan perubahan sesi secara real-time
   useEffect(() => {
@@ -120,6 +123,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // Proses masuk akun (Sign In) menggunakan email dan kata sandi
   const signInWithEmailAsync = useCallback(
     async (email: string, password: string): Promise<boolean> => {
+      if (authBusyRef.current) return false;
       setAuthError(null);
       setAuthNotice(null);
 
@@ -131,7 +135,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       const trimmedEmail = email.trim();
-      if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      if (!trimmedEmail || !EMAIL_REGEX.test(trimmedEmail)) {
         setAuthError("Masukkan alamat email yang valid.");
         return false;
       }
@@ -140,6 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
+      authBusyRef.current = true;
       setIsAuthLoading(true);
       try {
         const { data, error } = await supabase.auth.signInWithPassword({
@@ -160,6 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(formatSupabaseAuthError(message));
         return false;
       } finally {
+        authBusyRef.current = false;
         setIsAuthLoading(false);
       }
     },
@@ -173,6 +179,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       password: string,
       fullName: string
     ): Promise<boolean> => {
+      if (authBusyRef.current) return false;
       setAuthError(null);
       setAuthNotice(null);
 
@@ -190,7 +197,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError("Nama lengkap wajib diisi.");
         return false;
       }
-      if (!trimmedEmail || !trimmedEmail.includes("@")) {
+      if (!trimmedEmail || !EMAIL_REGEX.test(trimmedEmail)) {
         setAuthError("Masukkan alamat email yang valid.");
         return false;
       }
@@ -199,6 +206,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
+      authBusyRef.current = true;
       setIsAuthLoading(true);
       try {
         const { data, error } = await supabase.auth.signUp({
@@ -230,6 +238,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setAuthError(formatSupabaseAuthError(message));
         return false;
       } finally {
+        authBusyRef.current = false;
         setIsAuthLoading(false);
       }
     },
@@ -238,6 +247,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Proses keluar akun (Sign Out), batalkan jadwal alarm aktif di perangkat, dan hapus token dari SecureStore
   const signOutAsync = useCallback(async (): Promise<void> => {
+    if (authBusyRef.current) return;
+    authBusyRef.current = true;
     setAuthError(null);
     setAuthNotice(null);
 
@@ -249,6 +260,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
 
     if (!isSupabaseConfigured) {
+      authBusyRef.current = false;
       setSession(null);
       return;
     }
@@ -266,6 +278,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         error instanceof Error ? error.message : "Gagal keluar dari akun.";
       setAuthError(formatSupabaseAuthError(message));
     } finally {
+      authBusyRef.current = false;
       setIsAuthLoading(false);
     }
   }, []);

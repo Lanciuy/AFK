@@ -179,6 +179,18 @@ function MorningBriefingCard({
           <Text style={[homeStyles.briefingErrorText, { color: "#ef4444" }]}>
             {errorMessage}
           </Text>
+          <Pressable
+            onPress={onRefresh}
+            hitSlop={8}
+            style={({ pressed }) => [
+              homeStyles.briefingRetryBtn,
+              { opacity: pressed ? 0.72 : 1 },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Coba muat ulang cuaca"
+          >
+            <Text style={homeStyles.briefingRetryText}>Coba Lagi</Text>
+          </Pressable>
         </View>
       ) : briefing ? (
         <View>

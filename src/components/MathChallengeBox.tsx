@@ -99,7 +99,7 @@ export default function MathChallengeBox({
       {/* Kolom input jawaban angka dari pengguna */}
       <TextInput
         value={userAnswer}
-        onChangeText={onChangeAnswer}
+        onChangeText={(text) => onChangeAnswer(text.replace(/[^0-9]/g, ""))}
         placeholder="Ketik hasil hitungan..."
         placeholderTextColor={theme.mutedText}
         keyboardType="number-pad"

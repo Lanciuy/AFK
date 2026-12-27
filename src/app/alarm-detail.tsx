@@ -2,12 +2,14 @@
 
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  BackHandler,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   Text,
   View,
 } from "react-native";
@@ -21,6 +23,7 @@ import { useTheme } from "@/context/ThemeContext";
 import { useAlarmSimulation } from "@/hooks/useAlarmSimulation";
 import { useMinuteTick } from "@/hooks/useLiveClock";
 import { useMorningBriefing } from "@/hooks/useMorningBriefing";
+import { triggerErrorHapticAsync } from "@/services/hapticsService";
 import {
   cancelSpecificNotificationAsync,
   scheduleDelayedNotificationAsync,
@@ -29,11 +32,23 @@ import {
 import { detailStyles } from "@/styles/detailStyles";
 import { calculateRemainingTime } from "@/utils/timeUtils";
 
-export default function AlarmDetailScreen() {
-  const { theme } = useTheme();
-  const { refreshScheduledNotificationsAsync, setLastScheduledId } =
-    useNotifications();
+interface AlarmDetailParams {
+  id?: string;
+  label?: string;
+  time?: string;
+  schedule?: string;
+  ringtone?: string;
+  snoozeEnabled?: string;
+  snoozeInterval?: string;
+  snoozeTimes?: string;
+  fromNotification?: string;
+  notificationTitle?: string;
+  notificationBody?: string;
+  autoTrigger?: string;
+  triggerNonce?: string;
+}
 
+export default function AlarmDetailScreen() {
   const params = useLocalSearchParams<{
     id?: string;
     label?: string;
@@ -49,6 +64,16 @@ export default function AlarmDetailScreen() {
     autoTrigger?: string;
     triggerNonce?: string;
   }>();
+
+  const alarmKey = params.id ?? "1";
+  // Key berdasarkan alarmId memastikan state snooze/pengingat reset bersih saat berpindah alarm via router.replace
+  return <AlarmDetailContent key={alarmKey} params={params} />;
+}
+
+function AlarmDetailContent({ params }: { params: AlarmDetailParams }) {
+  const { theme } = useTheme();
+  const { refreshScheduledNotificationsAsync, setLastScheduledId } =
+    useNotifications();
 
   const alarmId = params.id ?? "1";
   const shortAlarmId = alarmId.length > 8 ? alarmId.slice(0, 8) : alarmId;
@@ -111,7 +136,10 @@ export default function AlarmDetailScreen() {
     refreshMathQuestion,
     handleAnswerChange,
     submitChallengeAndStop,
-  } = useAlarmSimulation(alarmRingtone, autoTriggerKey);
+  } = useAlarmSimulation(alarmRingtone, autoTriggerKey, () => {
+    setSnoozeStatus(null);
+    setActiveSnoozeNotifId(null);
+  });
 
   const {
     briefing,
@@ -125,13 +153,37 @@ export default function AlarmDetailScreen() {
     refreshBriefing,
   } = useMorningBriefing();
 
+  const scrollViewRef = useRef<ScrollViewInstance | null>(null);
+
   const handleGoBack = () => {
+    if (isSimulating) {
+      void triggerErrorHapticAsync();
+      return;
+    }
     if (router.canGoBack()) {
       router.back();
     } else {
       router.replace("/");
     }
   };
+
+  // Auto-scroll ke panel tantangan dan blokir tombol kembali hardware Android saat alarm aktif berdering
+  useEffect(() => {
+    if (!isSimulating) {
+      return;
+    }
+
+    scrollViewRef.current?.scrollTo({ y: 0, animated: true });
+
+    const backSub = BackHandler.addEventListener("hardwareBackPress", () => {
+      void triggerErrorHapticAsync();
+      return true;
+    });
+
+    return () => {
+      backSub.remove();
+    };
+  }, [isSimulating]);
 
   const handleScheduleQuickReminder = async () => {
     setQuickNotifBusy(true);
@@ -185,6 +237,14 @@ export default function AlarmDetailScreen() {
         text: "Pengingat dibatalkan.",
       });
       await refreshScheduledNotificationsAsync();
+    } catch (error) {
+      setQuickNotifMessage({
+        tone: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Gagal membatalkan pengingat notifikasi.",
+      });
     } finally {
       setQuickNotifBusy(false);
     }
@@ -250,6 +310,14 @@ export default function AlarmDetailScreen() {
         text: "Jadwal tunda (snooze) berhasil dibatalkan.",
       });
       await refreshScheduledNotificationsAsync();
+    } catch (error) {
+      setSnoozeStatus({
+        tone: "error",
+        text:
+          error instanceof Error
+            ? error.message
+            : "Gagal membatalkan jadwal tunda (snooze).",
+      });
     } finally {
       setSnoozeBusy(false);
     }
@@ -303,13 +371,23 @@ export default function AlarmDetailScreen() {
             onPress={handleGoBack}
             style={({ pressed }) => [
               detailStyles.iconButton,
-              { opacity: pressed ? 0.78 : 1 },
+              {
+                opacity: isSimulating ? 0.45 : pressed ? 0.78 : 1,
+              },
             ]}
             accessibilityRole="button"
-            accessibilityLabel="Kembali ke daftar alarm"
+            accessibilityLabel={
+              isSimulating
+                ? "Selesaikan tantangan terlebih dahulu untuk keluar"
+                : "Kembali ke daftar alarm"
+            }
             hitSlop={8}
           >
-            <Ionicons name="arrow-back" size={22} color="#ffffff" />
+            <Ionicons
+              name={isSimulating ? "lock-closed" : "arrow-back"}
+              size={20}
+              color="#ffffff"
+            />
           </Pressable>
           <Text style={detailStyles.headerTitle}>
             {isSimulating ? "Alarm Berbunyi!" : "Detail Alarm"}
@@ -324,6 +402,7 @@ export default function AlarmDetailScreen() {
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <ScrollView
+          ref={scrollViewRef}
           style={[
             detailStyles.bodyContainer,
             { backgroundColor: theme.background },
@@ -526,48 +605,50 @@ export default function AlarmDetailScreen() {
             onCancel={() => void handleCancelQuickReminder()}
           />
 
-          {/* Tombol navigasi */}
-          <View style={detailStyles.navButtonGroup}>
-            <Pressable
-              onPress={handleGoBack}
-              style={({ pressed }) => [
-                detailStyles.navActionButton,
-                {
-                  backgroundColor: theme.card,
-                  borderColor: theme.border,
-                  opacity: pressed ? 0.8 : 1,
-                },
-              ]}
-              accessibilityRole="button"
-            >
-              <Ionicons
-                name="arrow-back-outline"
-                size={18}
-                color={theme.text}
-              />
-              <Text style={[detailStyles.navButtonText, { color: theme.text }]}>
-                Kembali ke Daftar
-              </Text>
-            </Pressable>
+          {/* Tombol navigasi (disembunyikan saat alarm berdering agar fokus ke tantangan/snooze) */}
+          {!isSimulating ? (
+            <View style={detailStyles.navButtonGroup}>
+              <Pressable
+                onPress={handleGoBack}
+                style={({ pressed }) => [
+                  detailStyles.navActionButton,
+                  {
+                    backgroundColor: theme.card,
+                    borderColor: theme.border,
+                    opacity: pressed ? 0.8 : 1,
+                  },
+                ]}
+                accessibilityRole="button"
+              >
+                <Ionicons
+                  name="arrow-back-outline"
+                  size={18}
+                  color={theme.text}
+                />
+                <Text style={[detailStyles.navButtonText, { color: theme.text }]}>
+                  Kembali ke Daftar
+                </Text>
+              </Pressable>
 
-            <Pressable
-              onPress={() => router.replace("/")}
-              style={({ pressed }) => [
-                detailStyles.navActionButton,
-                {
-                  backgroundColor: theme.primary,
-                  borderColor: theme.primary,
-                  opacity: pressed ? 0.85 : 1,
-                },
-              ]}
-              accessibilityRole="button"
-            >
-              <Ionicons name="checkmark-done" size={18} color="#ffffff" />
-              <Text style={[detailStyles.navButtonText, { color: "#ffffff" }]}>
-                Selesai &amp; Ke Beranda
-              </Text>
-            </Pressable>
-          </View>
+              <Pressable
+                onPress={() => router.replace("/")}
+                style={({ pressed }) => [
+                  detailStyles.navActionButton,
+                  {
+                    backgroundColor: theme.primary,
+                    borderColor: theme.primary,
+                    opacity: pressed ? 0.85 : 1,
+                  },
+                ]}
+                accessibilityRole="button"
+              >
+                <Ionicons name="checkmark-done" size={18} color="#ffffff" />
+                <Text style={[detailStyles.navButtonText, { color: "#ffffff" }]}>
+                  Selesai &amp; Ke Beranda
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

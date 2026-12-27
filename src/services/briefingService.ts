@@ -12,6 +12,7 @@ import {
 } from "@/utils/timeUtils";
 
 const WEATHER_CACHE_TTL_MS = 3 * 60 * 1000;
+const WEATHER_TIMEOUT_MS = 10_000;
 const weatherCache = new Map<
   string,
   { data: MorningBriefing; fetchedAt: number }
@@ -36,7 +37,7 @@ export function getCachedMorningBriefing(
   return entry.data;
 }
 
-// Custom async function: mengambil data cuaca real-time berdasarkan lokasi pilihan dengan dukungan cache
+// Custom async function: mengambil data cuaca real-time berdasarkan lokasi pilihan dengan dukungan cache & timeout
 export async function fetchExternalMorningBriefingAsync(
   location: WeatherLocationOption = WEATHER_LOCATIONS[0],
   forceRefresh = false
@@ -49,9 +50,13 @@ export async function fetchExternalMorningBriefingAsync(
   }
 
   const weatherUrl = `https://api.open-meteo.com/v1/forecast?latitude=${location.latitude}&longitude=${location.longitude}&current_weather=true&timezone=auto`;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), WEATHER_TIMEOUT_MS);
 
   try {
-    const weatherData = await fetch(weatherUrl).then((res) => {
+    const weatherData = await fetch(weatherUrl, {
+      signal: controller.signal,
+    }).then((res) => {
       if (!res.ok) {
         return Promise.reject(
           new Error(`Server cuaca merespons dengan kode status ${res.status}.`)
@@ -60,10 +65,22 @@ export async function fetchExternalMorningBriefingAsync(
       return res.json() as Promise<ExternalWeatherApiResponse>;
     });
 
+    const cw = weatherData?.current_weather;
+    if (
+      !cw ||
+      !Number.isFinite(cw.temperature) ||
+      !Number.isFinite(cw.windspeed) ||
+      !Number.isFinite(cw.weathercode)
+    ) {
+      return Promise.reject(
+        new Error("Format data cuaca dari server tidak lengkap.")
+      );
+    }
+
     // Memasukkan data cuaca dari External API ke dalam Object menggunakan Interface MorningBriefing
-    const roundedTemp = Math.round(weatherData.current_weather.temperature);
-    const windSpeed = weatherData.current_weather.windspeed;
-    const weatherCode = weatherData.current_weather.weathercode;
+    const roundedTemp = Math.round(cw.temperature);
+    const windSpeed = cw.windspeed;
+    const weatherCode = cw.weathercode;
 
     const briefingObject: MorningBriefing = {
       temperature: roundedTemp,
@@ -77,17 +94,33 @@ export async function fetchExternalMorningBriefingAsync(
       }),
     };
 
-    weatherCache.set(buildLocationCacheKey(location), {
+    const cacheKey = buildLocationCacheKey(location);
+    if (!weatherCache.has(cacheKey) && weatherCache.size >= 20) {
+      const oldestKey = weatherCache.keys().next().value;
+      if (oldestKey !== undefined) {
+        weatherCache.delete(oldestKey);
+      }
+    }
+    weatherCache.set(cacheKey, {
       data: briefingObject,
       fetchedAt: Date.now(),
     });
 
     return Promise.resolve(briefingObject);
   } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      return Promise.reject(
+        new Error(
+          "Permintaan cuaca melebihi batas waktu. Periksa koneksi internet Anda lalu coba lagi."
+        )
+      );
+    }
     const message =
       error instanceof Error && error.message && !error.message.includes("fetch")
         ? error.message
         : `Gagal memuat prakiraan cuaca ${location.label}. Periksa koneksi internet Anda lalu tekan tombol muat ulang.`;
     return Promise.reject(new Error(message));
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

@@ -18,6 +18,7 @@ import { calculateRemainingTime } from "@/utils/timeUtils";
 
 interface AlarmCardProps {
   item: AlarmItem;
+  minuteTick?: number;
   onToggle: (id: string) => void;
   onDelete: (id: string) => void;
   onEdit: (item: AlarmItem) => void;
@@ -26,12 +27,17 @@ interface AlarmCardProps {
 
 function AlarmCard({
   item,
+  minuteTick,
   onToggle,
   onDelete,
   onEdit,
   onInspect,
 }: AlarmCardProps) {
   const { theme, isDarkMode } = useTheme();
+  const remainingLabel =
+    minuteTick !== undefined
+      ? calculateRemainingTime(item.time, item.schedule)
+      : calculateRemainingTime(item.time, item.schedule);
 
   const handleCardPress = () => {
     if (onInspect) {
@@ -111,17 +117,22 @@ function AlarmCard({
           </Text>
         </View>
 
-        <Switch
-          value={item.isActive}
-          onValueChange={() => onToggle(item.id)}
-          trackColor={{
-            false: isDarkMode ? "#334155" : "#cbd5e1",
-            true: isDarkMode ? "#7f1d1d" : "#fecaca",
-          }}
-          thumbColor={thumbColor}
-          {...webSwitchProps}
-          accessibilityLabel={`Aktifkan atau nonaktifkan alarm ${item.time}`}
-        />
+        <Pressable
+          onPress={(event) => event.stopPropagation()}
+          hitSlop={4}
+        >
+          <Switch
+            value={item.isActive}
+            onValueChange={() => onToggle(item.id)}
+            trackColor={{
+              false: isDarkMode ? "#334155" : "#cbd5e1",
+              true: isDarkMode ? "#7f1d1d" : "#fecaca",
+            }}
+            thumbColor={thumbColor}
+            {...webSwitchProps}
+            accessibilityLabel={`Aktifkan atau nonaktifkan alarm ${item.time}`}
+          />
+        </Pressable>
       </View>
 
       {/* Baris bawah: metadata jadwal/nada dering + sisa waktu di kiri, tombol Edit & Hapus di kanan */}
@@ -153,7 +164,7 @@ function AlarmCard({
                 selectable={false}
                 style={[homeStyles.remainingTimeText, { color: theme.primary }]}
               >
-                Aktif • {calculateRemainingTime(item.time, item.schedule)}
+                Aktif • {remainingLabel}
               </Text>
             ) : (
               <Text

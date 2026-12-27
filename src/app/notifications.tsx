@@ -5,7 +5,7 @@ import * as Clipboard from "expo-clipboard";
 import * as Device from "expo-device";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -90,6 +90,10 @@ export default function NotificationsScreen() {
 
   // State tab Token Push
   const [tokenCopied, setTokenCopied] = useState(false);
+  const tokenCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const payloadCopyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
 
   // State tab Pengujian Push Jarak Jauh
   const [remoteToken, setRemoteToken] = useState(pushRegistration?.token ?? "");
@@ -108,6 +112,14 @@ export default function NotificationsScreen() {
 
   useEffect(() => {
     void refreshScheduledNotificationsAsync();
+    return () => {
+      if (tokenCopyTimerRef.current !== null) {
+        clearTimeout(tokenCopyTimerRef.current);
+      }
+      if (payloadCopyTimerRef.current !== null) {
+        clearTimeout(payloadCopyTimerRef.current);
+      }
+    };
   }, [refreshScheduledNotificationsAsync]);
 
   const remoteDataPayload = useMemo<AlarmNotificationPayload>(() => {
@@ -364,8 +376,14 @@ export default function NotificationsScreen() {
   const handleCopyToken = async () => {
     if (!pushRegistration?.token) return;
     await Clipboard.setStringAsync(pushRegistration.token);
+    if (tokenCopyTimerRef.current !== null) {
+      clearTimeout(tokenCopyTimerRef.current);
+    }
     setTokenCopied(true);
-    setTimeout(() => setTokenCopied(false), 2000);
+    tokenCopyTimerRef.current = setTimeout(() => {
+      tokenCopyTimerRef.current = null;
+      setTokenCopied(false);
+    }, 2000);
   };
 
   // --- Aksi Tab 3: Uji Remote Push ---
@@ -387,18 +405,26 @@ export default function NotificationsScreen() {
 
   const handleCopyPayload = async () => {
     await Clipboard.setStringAsync(remotePreviewJson);
+    if (payloadCopyTimerRef.current !== null) {
+      clearTimeout(payloadCopyTimerRef.current);
+    }
     setPayloadCopied(true);
-    setTimeout(() => setPayloadCopied(false), 2000);
+    payloadCopyTimerRef.current = setTimeout(() => {
+      payloadCopyTimerRef.current = null;
+      setPayloadCopied(false);
+    }, 2000);
   };
 
   const handleOpenExpoPushTool = async () => {
     try {
       await WebBrowser.openBrowserAsync(EXPO_PUSH_TOOL_URL);
     } catch {
-      Alert.alert(
-        "Gagal Membuka Browser",
-        `Silakan buka ${EXPO_PUSH_TOOL_URL} secara manual di browser.`
-      );
+      const errorText = `Gagal membuka browser. Silakan buka ${EXPO_PUSH_TOOL_URL} secara manual.`;
+      if (Platform.OS === "web") {
+        setFeedbackBanner({ tone: "error", text: errorText });
+      } else {
+        Alert.alert("Gagal Membuka Browser", errorText);
+      }
     }
   };
 
@@ -466,7 +492,7 @@ export default function NotificationsScreen() {
           notificationStyles.bodyContainer,
           { backgroundColor: theme.background },
         ]}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         {/* Navigasi tab 4 bagian */}
         <View style={notificationStyles.tabBarWrapper}>

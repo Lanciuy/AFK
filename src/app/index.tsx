@@ -108,13 +108,14 @@ export default function AlarmScreen() {
     ({ item }: { item: AlarmItem }) => (
       <AlarmCard
         item={item}
+        minuteTick={minuteTick}
         onToggle={toggleAlarm}
         onDelete={deleteAlarm}
         onEdit={openEditModal}
         onInspect={handleInspectAlarm}
       />
     ),
-    [toggleAlarm, deleteAlarm, openEditModal, handleInspectAlarm]
+    [minuteTick, toggleAlarm, deleteAlarm, openEditModal, handleInspectAlarm]
   );
 
   // Memoisasi header FlatList agar tidak direkonsiliasi ulang tanpa perubahan data terkait
@@ -364,6 +365,7 @@ export default function AlarmScreen() {
       >
         <FlatList
           data={displayedAlarms}
+          extraData={minuteTick}
           keyExtractor={(item) => item.id}
           renderItem={renderAlarmCard}
           contentContainerStyle={homeStyles.listContent}

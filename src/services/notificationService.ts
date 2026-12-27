@@ -270,11 +270,14 @@ export async function scheduleDelayedNotificationAsync(
   seconds: number,
   title: string,
   body: string,
-  payload?: AlarmNotificationPayload
+  payload?: AlarmNotificationPayload,
+  channelId: string = DEFAULT_CHANNEL_ID
 ): Promise<string> {
   await prepareLocalNotificationAsync();
 
-  const safeSeconds = Math.max(1, Math.floor(seconds));
+  const safeSeconds = Number.isFinite(seconds)
+    ? Math.max(1, Math.floor(seconds))
+    : 5;
 
   return Notifications.scheduleNotificationAsync({
     content: {
@@ -296,7 +299,7 @@ export async function scheduleDelayedNotificationAsync(
       type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL,
       seconds: safeSeconds,
       repeats: false,
-      channelId: Platform.OS === "android" ? DEFAULT_CHANNEL_ID : undefined,
+      channelId: Platform.OS === "android" ? channelId : undefined,
     },
   });
 }
@@ -311,8 +314,12 @@ export async function scheduleDailyReminderAsync(
 ): Promise<string> {
   await prepareLocalNotificationAsync();
 
-  const safeHour = Math.min(23, Math.max(0, Math.floor(hour)));
-  const safeMinute = Math.min(59, Math.max(0, Math.floor(minute)));
+  const safeHour = Number.isFinite(hour)
+    ? Math.min(23, Math.max(0, Math.floor(hour)))
+    : 7;
+  const safeMinute = Number.isFinite(minute)
+    ? Math.min(59, Math.max(0, Math.floor(minute)))
+    : 0;
 
   return Notifications.scheduleNotificationAsync({
     content: {
@@ -351,9 +358,15 @@ export async function scheduleWeeklyReminderAsync(
 ): Promise<string> {
   await prepareLocalNotificationAsync();
 
-  const safeWeekday = Math.min(7, Math.max(1, Math.floor(weekday)));
-  const safeHour = Math.min(23, Math.max(0, Math.floor(hour)));
-  const safeMinute = Math.min(59, Math.max(0, Math.floor(minute)));
+  const safeWeekday = Number.isFinite(weekday)
+    ? Math.min(7, Math.max(1, Math.floor(weekday)))
+    : 2;
+  const safeHour = Number.isFinite(hour)
+    ? Math.min(23, Math.max(0, Math.floor(hour)))
+    : 7;
+  const safeMinute = Number.isFinite(minute)
+    ? Math.min(59, Math.max(0, Math.floor(minute)))
+    : 0;
 
   return Notifications.scheduleNotificationAsync({
     content: {
@@ -434,7 +447,9 @@ export async function scheduleSnoozeNotificationAsync(
   },
   intervalMinutes: number
 ): Promise<string> {
-  const safeMinutes = Math.max(1, Math.floor(intervalMinutes));
+  const safeMinutes = Number.isFinite(intervalMinutes)
+    ? Math.max(1, Math.floor(intervalMinutes))
+    : 5;
   const seconds = safeMinutes * 60;
 
   return scheduleDelayedNotificationAsync(
@@ -452,7 +467,8 @@ export async function scheduleSnoozeNotificationAsync(
       snoozeInterval: String(params.snoozeInterval),
       snoozeTimes: String(params.snoozeTimes),
       source: "local-delayed",
-    }
+    },
+    ALARM_CHANNEL_ID
   );
 }
 
@@ -548,6 +564,9 @@ function formatTriggerSummary(
       trigger.date instanceof Date
         ? trigger.date
         : new Date(trigger.date as number);
+    if (Number.isNaN(dateValue.getTime())) {
+      return "Jadwal tanggal";
+    }
     return `Pada ${dateValue.toLocaleString("id-ID")}`;
   }
 
@@ -874,12 +893,36 @@ export async function syncMissingActiveAlarmsSilentlyAsync(
     }
 
     const map = await loadAlarmNotificationMapAsync();
+    const scheduled = await Notifications.getAllScheduledNotificationsAsync();
+    const liveIds = new Set(scheduled.map((r) => r.identifier));
     const activeAlarms = alarms.filter((item) => item.isActive);
     let hasChanges = false;
 
     for (const alarm of activeAlarms) {
       const existing = map[alarm.id];
-      if (!existing || existing.length === 0) {
+      const isOneShotTomorrow =
+        alarm.schedule.trim().toLowerCase() === "tomorrow";
+
+      let needsSchedule = false;
+      if (isOneShotTomorrow) {
+        needsSchedule = !existing || existing.length === 0;
+      } else {
+        const hasLiveSchedule = Boolean(
+          existing &&
+            existing.length > 0 &&
+            existing.some((id) => liveIds.has(id))
+        );
+        needsSchedule = !hasLiveSchedule;
+      }
+
+      if (needsSchedule) {
+        if (existing && existing.length > 0) {
+          await Promise.all(
+            existing.map((nid) => cancelSpecificNotificationAsync(nid))
+          );
+          delete map[alarm.id];
+          hasChanges = true;
+        }
         try {
           const ids = await scheduleTriggersForAlarmAsync(alarm);
           if (ids.length > 0) {
@@ -935,6 +978,9 @@ export async function sendRemotePushTestAsync(params: {
     data: params.data,
   };
 
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 12_000);
+
   try {
     const response = await fetch(EXPO_PUSH_ENDPOINT, {
       method: "POST",
@@ -944,12 +990,22 @@ export async function sendRemotePushTestAsync(params: {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(requestBody),
+      signal: controller.signal,
     });
 
-    const json = (await response.json()) as {
+    const rawText = await response.text();
+    let json: {
       data?: { status?: string; message?: string; id?: string };
       errors?: { message?: string }[];
-    };
+    } | null = null;
+    try {
+      json = JSON.parse(rawText) as {
+        data?: { status?: string; message?: string; id?: string };
+        errors?: { message?: string }[];
+      };
+    } catch {
+      json = null;
+    }
 
     const ticketStatus = json?.data?.status;
     const isTicketOk = response.ok && ticketStatus === "ok";
@@ -957,23 +1013,29 @@ export async function sendRemotePushTestAsync(params: {
       ? `Berhasil dikirim! Ticket ID: ${json?.data?.id ?? "-"}`
       : json?.data?.message ??
         json?.errors?.[0]?.message ??
-        `Respons server HTTP ${response.status}`;
+        `Respons server HTTP ${response.status}${!json ? " (bukan format JSON)" : ""}`;
 
     return {
       ok: isTicketOk,
       httpStatus: response.status,
       summary,
-      rawResponse: JSON.stringify(json, null, 2),
+      rawResponse: json ? JSON.stringify(json, null, 2) : rawText,
     };
   } catch (error) {
     const message =
-      error instanceof Error ? error.message : "Gagal menghubungi server Expo.";
+      error instanceof Error && error.name === "AbortError"
+        ? "Permintaan ke server Expo Push melebihi batas waktu (12 detik)."
+        : error instanceof Error
+          ? error.message
+          : "Gagal menghubungi server Expo.";
     return {
       ok: false,
       httpStatus: 0,
       summary: `Koneksi gagal: ${message}`,
       rawResponse: JSON.stringify({ error: message }, null, 2),
     };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

@@ -33,8 +33,9 @@ export default function RingtonePickerModal({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={formStyles.modalOverlay}>
-        <View
+      <Pressable onPress={onClose} style={formStyles.modalOverlay}>
+        <Pressable
+          onPress={(event) => event.stopPropagation()}
           style={[
             formStyles.ringtoneModalContent,
             { backgroundColor: theme.surface, maxHeight: "80%" },
@@ -52,7 +53,10 @@ export default function RingtonePickerModal({
             </Text>
             <Pressable
               onPress={onClose}
-              style={{ padding: 4 }}
+              style={({ pressed }) => ({
+                padding: 4,
+                opacity: pressed ? 0.65 : 1,
+              })}
               accessibilityRole="button"
               accessibilityLabel="Tutup Pilihan Ringtone"
             >
@@ -81,13 +85,14 @@ export default function RingtonePickerModal({
                   {/* Area ketuk untuk memilih nada dering */}
                   <Pressable
                     onPress={() => onSelectRingtone(option)}
-                    style={{
+                    style={({ pressed }) => ({
                       flex: 1,
                       flexDirection: "row",
                       alignItems: "center",
                       gap: 10,
                       paddingVertical: 4,
-                    }}
+                      opacity: pressed ? 0.72 : 1,
+                    })}
                     accessibilityRole="radio"
                     accessibilityState={{ checked: isSelected }}
                   >
@@ -121,13 +126,14 @@ export default function RingtonePickerModal({
                   >
                     <Pressable
                       onPress={() => onPreviewRingtone(option)}
-                      style={{
+                      style={({ pressed }) => ({
                         padding: 6,
                         borderRadius: 8,
                         backgroundColor: isPlayingThis
                           ? theme.selectedBackground
                           : "transparent",
-                      }}
+                        opacity: pressed ? 0.7 : 1,
+                      })}
                       accessibilityRole="button"
                       accessibilityLabel={`Dengarkan pratinjau ${option}`}
                     >
@@ -154,8 +160,8 @@ export default function RingtonePickerModal({
               );
             })}
           </ScrollView>
-        </View>
-      </View>
+        </Pressable>
+      </Pressable>
     </Modal>
   );
 }

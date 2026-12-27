@@ -171,6 +171,24 @@ function AlarmForm({
     setCurrentStep((prev) => Math.max(prev - 1, 1));
   };
 
+  // Bersihkan pesan error seketika saat pengguna mulai memperbaiki input
+  const clearErrorAndSet =
+    <T,>(setter: React.Dispatch<React.SetStateAction<T>>) =>
+    (value: T) => {
+      if (formError) {
+        setFormError("");
+      }
+      setter(value);
+    };
+
+  const handleSetAlarmName = clearErrorAndSet(setAlarmName);
+  const handleSetHour = clearErrorAndSet(setHour);
+  const handleSetMinute = clearErrorAndSet(setMinute);
+  const handleSetSchedule = clearErrorAndSet(setSchedule);
+  const handleSetSnoozeEnabled = clearErrorAndSet(setSnoozeEnabled);
+  const handleSetSnoozeInterval = clearErrorAndSet(setSnoozeInterval);
+  const handleSetSnoozeTimes = clearErrorAndSet(setSnoozeTimes);
+
   // Kirim payload ke useAlarmManager dan tangkap pesan error validasi/DB di dalam form
   const handleSavePress = () => {
     if (isSaving) return;
@@ -232,9 +250,9 @@ function AlarmForm({
                     hour={hour}
                     minute={minute}
                     alarmName={alarmName}
-                    setHour={setHour}
-                    setMinute={setMinute}
-                    setAlarmName={setAlarmName}
+                    setHour={handleSetHour}
+                    setMinute={handleSetMinute}
+                    setAlarmName={handleSetAlarmName}
                   />
                 )}
 
@@ -243,7 +261,7 @@ function AlarmForm({
                     schedule={schedule}
                     ringtone={ringtone}
                     previewingRingtone={previewingRingtone}
-                    setSchedule={setSchedule}
+                    setSchedule={handleSetSchedule}
                     onOpenRingtoneModal={() => setRingtoneModalVisible(true)}
                     onPreviewRingtone={handlePreviewRingtone}
                   />
@@ -259,9 +277,9 @@ function AlarmForm({
                     alarmName={alarmName}
                     schedule={schedule}
                     ringtone={ringtone}
-                    setSnoozeEnabled={setSnoozeEnabled}
-                    setSnoozeInterval={setSnoozeInterval}
-                    setSnoozeTimes={setSnoozeTimes}
+                    setSnoozeEnabled={handleSetSnoozeEnabled}
+                    setSnoozeInterval={handleSetSnoozeInterval}
+                    setSnoozeTimes={handleSetSnoozeTimes}
                   />
                 )}
               </ScrollView>

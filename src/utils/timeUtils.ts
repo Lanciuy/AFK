@@ -2,7 +2,13 @@
 
 // Format tanggal ke string waktu jam:menit:detik (HH:MM:SS)
 export function formatTimeHMS(date: Date): string {
-  return date.toTimeString().slice(0, 8);
+  if (Number.isNaN(date.getTime())) {
+    return "--:--:--";
+  }
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  const ss = String(date.getSeconds()).padStart(2, "0");
+  return `${hh}:${mm}:${ss}`;
 }
 
 // Mengembalikan sapaan Bahasa Indonesia sesuai jam lokal perangkat
@@ -16,8 +22,11 @@ export function getTimeGreeting(now: Date = new Date()): string {
 
 // Format detik ke string durasi menit:detik (MM:SS)
 export function formatElapsedMMSS(totalSeconds: number): string {
-  const mins = Math.floor(totalSeconds / 60);
-  const secs = totalSeconds % 60;
+  const safeSeconds = Number.isFinite(totalSeconds)
+    ? Math.max(0, Math.floor(totalSeconds))
+    : 0;
+  const mins = Math.floor(safeSeconds / 60);
+  const secs = safeSeconds % 60;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
@@ -176,10 +185,11 @@ export function computeNextAlarmDate(
 // Menghitung selisih waktu menuju jam alarm berbunyi berikutnya sesuai jadwal
 export function calculateRemainingTime(
   targetTime: string,
-  schedule?: string
+  schedule?: string,
+  now: Date = new Date()
 ): string {
-  const nextDate = computeNextAlarmDate(targetTime, schedule ?? "Daily");
-  const diffMs = nextDate.getTime() - Date.now();
+  const nextDate = computeNextAlarmDate(targetTime, schedule ?? "Daily", now);
+  const diffMs = nextDate.getTime() - now.getTime();
   const totalMinutes = Math.max(0, Math.ceil(diffMs / 60000));
 
   if (totalMinutes <= 0) {
@@ -202,6 +212,10 @@ export function calculateRemainingTime(
 
   if (hours === 0) {
     return `${mins} menit lagi`;
+  }
+
+  if (mins === 0) {
+    return `${hours} jam lagi`;
   }
 
   return `${hours} jam ${mins} menit lagi`;

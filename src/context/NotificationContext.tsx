@@ -1,7 +1,7 @@
 // Context global untuk status registrasi push, antrean terjadwal, pendengar siklus hidup, dan perutean muatan notifikasi
 
 import * as Notifications from "expo-notifications";
-import { router } from "expo-router";
+import { router, useRootNavigationState, useSegments } from "expo-router";
 import React, {
   createContext,
   useCallback,
@@ -63,13 +63,16 @@ function formatCurrentTimestamp(): string {
   ].join(":");
 }
 
-// Menavigasi pengguna ke layar tujuan secara type-safe sesuai payload notifikasi
-function navigateToNotificationTarget(request: PendingRouteRequest): void {
+// Menavigasi pengguna ke layar tujuan tanpa menumpuk duplikat halaman di stack navigasi
+function navigateToNotificationTarget(
+  request: PendingRouteRequest,
+  currentSegment?: string
+): void {
   const resolved = resolveNotificationTarget(request.data);
 
   if (resolved.screen === "/alarm-detail" && resolved.alarmParams) {
-    router.push({
-      pathname: "/alarm-detail",
+    const target = {
+      pathname: "/alarm-detail" as const,
       params: {
         ...resolved.alarmParams,
         fromNotification: "true",
@@ -78,12 +81,21 @@ function navigateToNotificationTarget(request: PendingRouteRequest): void {
         autoTrigger: request.autoTrigger ? "true" : "false",
         triggerNonce: request.triggerNonce ?? "",
       },
-    });
+    };
+    if (currentSegment === "alarm-detail") {
+      router.replace(target);
+    } else {
+      router.push(target);
+    }
     return;
   }
 
   if (resolved.screen === "/notifications") {
-    router.push("/notifications");
+    if (currentSegment === "notifications") {
+      router.replace("/notifications");
+    } else {
+      router.push("/notifications");
+    }
     return;
   }
 
@@ -97,6 +109,13 @@ export function NotificationProvider({
   children: React.ReactNode;
 }) {
   const { session, isInitializing } = useAuth();
+  const rootNavigationState = useRootNavigationState();
+  const segments = useSegments();
+  const currentSegment = segments[0];
+  const isAuthenticated = Boolean(session);
+  const isNavigationReady = Boolean(rootNavigationState?.key);
+
+  const lastNotificationResponse = Notifications.useLastNotificationResponse();
 
   const [pushRegistration, setPushRegistration] =
     useState<PushRegistrationResult | null>(null);
@@ -108,21 +127,28 @@ export function NotificationProvider({
   const [notificationLogs, setNotificationLogs] = useState<
     NotificationLogEntry[]
   >([]);
+  const [pendingRoute, setPendingRoute] = useState<PendingRouteRequest | null>(
+    null
+  );
 
-  // Ref untuk mencegah pemrosesan ganda pada response cold-start dan menyimpan rute yang tertunda sebelum login siap
+  // Ref deduplikasi per identifier:actionIdentifier agar event yang sama tidak diproses ganda
   const handledResponseIdsRef = useRef<Set<string>>(new Set());
-  const pendingRouteRef = useRef<PendingRouteRequest | null>(null);
+  const currentSegmentRef = useRef<string | undefined>(currentSegment);
   const authReadyRef = useRef<{ ready: boolean; authenticated: boolean }>({
-    ready: !isInitializing,
-    authenticated: Boolean(session),
+    ready: !isInitializing && isNavigationReady,
+    authenticated: isAuthenticated,
   });
 
   useEffect(() => {
+    currentSegmentRef.current = currentSegment;
+  }, [currentSegment]);
+
+  useEffect(() => {
     authReadyRef.current = {
-      ready: !isInitializing,
-      authenticated: Boolean(session),
+      ready: !isInitializing && isNavigationReady,
+      authenticated: isAuthenticated,
     };
-  }, [isInitializing, session]);
+  }, [isInitializing, isNavigationReady, isAuthenticated]);
 
   const appendLog = useCallback(
     (
@@ -180,15 +206,19 @@ export function NotificationProvider({
     setNotificationLogs([]);
   }, []);
 
-  // Memproses ketukan notifikasi atau menyimpannya hingga sesi autentikasi siap
+  // Memproses ketukan notifikasi atau menyimpannya hingga autentikasi dan router siap
   const handleNotificationResponse = useCallback(
     (
       response: Notifications.NotificationResponse,
       lifecycle: "background-tap" | "cold-start"
     ) => {
-      const responseKey = `${response.notification.request.identifier}:${response.actionIdentifier}`;
-      if (lifecycle === "cold-start" && handledResponseIdsRef.current.has(responseKey)) {
+      const occurrenceStamp = response.notification.date ?? Date.now();
+      const responseKey = `${response.notification.request.identifier}:${response.actionIdentifier}:${occurrenceStamp}`;
+      if (handledResponseIdsRef.current.has(responseKey)) {
         return;
+      }
+      if (handledResponseIdsRef.current.size > 100) {
+        handledResponseIdsRef.current.clear();
       }
       handledResponseIdsRef.current.add(responseKey);
 
@@ -200,13 +230,13 @@ export function NotificationProvider({
         title: content.title ?? "Notifikasi",
         body: content.body ?? "",
         autoTrigger: true,
-        triggerNonce: response.notification.request.identifier,
+        triggerNonce: `${response.notification.request.identifier}:${occurrenceStamp}`,
       };
 
       if (authReadyRef.current.ready && authReadyRef.current.authenticated) {
-        navigateToNotificationTarget(routeRequest);
+        navigateToNotificationTarget(routeRequest, currentSegmentRef.current);
       } else {
-        pendingRouteRef.current = routeRequest;
+        setPendingRoute(routeRequest);
       }
 
       // Bersihkan response terakhir agar tidak terpicu ulang pada reload berikutnya
@@ -217,23 +247,48 @@ export function NotificationProvider({
     [appendLog]
   );
 
-  // Eksekusi navigasi tertunda segera setelah verifikasi sesi selesai dan pengguna terautentikasi
+  // Tangkap response cold-start melalui hook resmi Expo SDK 58
   useEffect(() => {
-    if (isInitializing || !session || !pendingRouteRef.current) {
+    if (Platform.OS === "web" || !lastNotificationResponse) {
       return;
     }
 
-    const request = pendingRouteRef.current;
-    pendingRouteRef.current = null;
+    let isMounted = true;
+    Promise.resolve().then(() => {
+      if (isMounted) {
+        handleNotificationResponse(lastNotificationResponse, "cold-start");
+      }
+    });
 
+    return () => {
+      isMounted = false;
+    };
+  }, [lastNotificationResponse, handleNotificationResponse]);
+
+  // Eksekusi navigasi tertunda hanya setelah sesi & router siap; bersihkan state di dalam timeout agar tidak hilang saat refresh token
+  useEffect(() => {
+    if (
+      isInitializing ||
+      !isAuthenticated ||
+      !isNavigationReady ||
+      !pendingRoute
+    ) {
+      return;
+    }
+
+    const requestToNavigate = pendingRoute;
     const timer = setTimeout(() => {
-      navigateToNotificationTarget(request);
-    }, 150);
+      setPendingRoute(null);
+      navigateToNotificationTarget(
+        requestToNavigate,
+        currentSegmentRef.current
+      );
+    }, 250);
 
     return () => {
       clearTimeout(timer);
     };
-  }, [isInitializing, session]);
+  }, [isInitializing, isAuthenticated, isNavigationReady, pendingRoute]);
 
   // Registrasi ketiga lifecycle listener notifikasi dan pembersihan subscription dengan .remove()
   useEffect(() => {
@@ -253,10 +308,14 @@ export function NotificationProvider({
         // Abaikan kegagalan awal saat membaca antrean terjadwal
       });
 
-    // 1. Cold-Start: periksa apakah aplikasi dibuka lewat ketukan notifikasi saat mati
+    // 1. Cold-Start cadangan langsung saat mount
     const initialResponse = Notifications.getLastNotificationResponse();
     if (initialResponse) {
-      handleNotificationResponse(initialResponse, "cold-start");
+      Promise.resolve().then(() => {
+        if (isMounted) {
+          handleNotificationResponse(initialResponse, "cold-start");
+        }
+      });
     }
 
     // 2. Foreground: terpicu ketika notifikasi tiba saat aplikasi aktif di layar
@@ -275,13 +334,17 @@ export function NotificationProvider({
         ) {
           void getAutoOpenOnForegroundAlarmAsync().then((enabled) => {
             if (!enabled) return;
-            navigateToNotificationTarget({
-              data: notification.request.content.data,
-              title: notification.request.content.title ?? "Alarm",
-              body: notification.request.content.body ?? "",
-              autoTrigger: true,
-              triggerNonce: notification.request.identifier,
-            });
+            const fgStamp = notification.date ?? Date.now();
+            navigateToNotificationTarget(
+              {
+                data: notification.request.content.data,
+                title: notification.request.content.title ?? "Alarm",
+                body: notification.request.content.body ?? "",
+                autoTrigger: true,
+                triggerNonce: `${notification.request.identifier}:${fgStamp}`,
+              },
+              currentSegmentRef.current
+            );
           });
         }
       }
@@ -293,7 +356,6 @@ export function NotificationProvider({
         handleNotificationResponse(response, "background-tap");
       });
 
-    // Bersihkan langganan pendengar agar tidak terjadi kebocoran memori
     return () => {
       isMounted = false;
       receivedSubscription.remove();

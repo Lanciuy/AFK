@@ -36,7 +36,7 @@ export default function LoginScreen() {
 
   // Memproses login dan membersihkan pesan sebelumnya
   const handleSignIn = () => {
-    signInWithEmailAsync(email, password);
+    void signInWithEmailAsync(email, password);
   };
 
   // Berpindah ke halaman pendaftaran akun baru
@@ -68,7 +68,7 @@ export default function LoginScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
         <ScrollView
           style={[
@@ -130,7 +130,10 @@ export default function LoginScreen() {
               >
                 <TextInput
                   value={email}
-                  onChangeText={setEmail}
+                  onChangeText={(text) => {
+                    if (authError || authNotice) clearAuthMessages();
+                    setEmail(text);
+                  }}
                   placeholder="nama@email.com"
                   placeholderTextColor={theme.mutedText}
                   keyboardType="email-address"
@@ -159,7 +162,10 @@ export default function LoginScreen() {
               >
                 <TextInput
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={(text) => {
+                    if (authError || authNotice) clearAuthMessages();
+                    setPassword(text);
+                  }}
                   placeholder="Masukkan kata sandi"
                   placeholderTextColor={theme.mutedText}
                   secureTextEntry={!showPassword}

@@ -27,6 +27,32 @@ function formatResolvedRegionName(
   return `${uniqueParts.join(", ")} (GPS)`;
 }
 
+const GPS_TIMEOUT_MS = 10_000;
+
+// Membatasi waktu tunggu GPS agar tidak menggantung selamanya saat sinyal dalam ruangan lemah
+async function getCurrentPositionWithTimeoutAsync(): Promise<Location.LocationObject> {
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(() => {
+      reject(new Error("GPS_TIMEOUT"));
+    }, GPS_TIMEOUT_MS);
+  });
+
+  try {
+    return await Promise.race([
+      Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      }),
+      timeoutPromise,
+    ]);
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+  }
+}
+
 // Meminta izin foreground, membaca koordinat GPS terkini, dan memetakannya menjadi opsi lokasi cuaca
 export async function fetchCurrentWeatherLocationAsync(): Promise<WeatherLocationOption> {
   if (Platform.OS !== "web") {
@@ -50,9 +76,7 @@ export async function fetchCurrentWeatherLocationAsync(): Promise<WeatherLocatio
 
   let position: Location.LocationObject | null = null;
   try {
-    position = await Location.getCurrentPositionAsync({
-      accuracy: Location.Accuracy.Balanced,
-    });
+    position = await getCurrentPositionWithTimeoutAsync();
   } catch {
     position = await Location.getLastKnownPositionAsync();
   }

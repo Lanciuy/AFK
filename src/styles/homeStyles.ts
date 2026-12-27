@@ -387,6 +387,20 @@ export const homeStyles = StyleSheet.create({
     fontWeight: "600",
     lineHeight: 17,
   },
+  briefingRetryBtn: {
+    minHeight: 32,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: "#ef4444",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  briefingRetryText: {
+    color: "#ffffff",
+    fontSize: 11,
+    fontWeight: "700",
+  },
 
   // Kartu item alarm (layout 2 baris modern dengan Switch native)
   alarmCard: {

@@ -38,6 +38,16 @@ export function useAlarmManager() {
   const [isAddModalVisible, setIsAddModalVisible] = useState(false);
   const [isSavingAlarm, setIsSavingAlarm] = useState(false);
   const isSavingRef = useRef(false);
+  const inspectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (inspectTimerRef.current !== null) {
+        clearTimeout(inspectTimerRef.current);
+        inspectTimerRef.current = null;
+      }
+    };
+  }, []);
 
   useEffect(() => {
     alarmsRef.current = alarms;
@@ -185,7 +195,13 @@ export function useAlarmManager() {
       if (userId && isConfigured) {
         deleteAlarmFromDbAsync(userId, id).catch((error: Error) => {
           setSyncError(error.message);
-          setAlarms(previousList);
+          if (deletedTarget) {
+            setAlarms((prev) =>
+              prev.some((i) => i.id === deletedTarget.id)
+                ? prev
+                : [deletedTarget, ...prev]
+            );
+          }
           if (deletedTarget?.isActive) {
             void syncAlarmNotificationAsync(deletedTarget).finally(() => {
               void refreshScheduledNotificationsAsync();
@@ -272,7 +288,11 @@ export function useAlarmManager() {
         });
 
         closeAlarmModal();
-        setTimeout(() => {
+        if (inspectTimerRef.current !== null) {
+          clearTimeout(inspectTimerRef.current);
+        }
+        inspectTimerRef.current = setTimeout(() => {
+          inspectTimerRef.current = null;
           handleInspectAlarm(savedAlarm);
         }, 120);
       } finally {
