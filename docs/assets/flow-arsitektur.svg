@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="360" viewBox="0 0 960 360" role="img" aria-label="Diagram Alur Arsitektur 4 Lapisan Alarm &amp; Morning Companion">
+  <defs>
+    <marker id="arr-plum" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L8,3.5 z" fill="#4a154b"/>
+    </marker>
+    <marker id="arr-red" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L8,3.5 z" fill="#e53e3e"/>
+    </marker>
+    <marker id="arr-green" markerWidth="9" markerHeight="9" refX="7" refY="3.5" orient="auto">
+      <path d="M0,0 L0,7 L8,3.5 z" fill="#10b981"/>
+    </marker>
+  </defs>
+
+  <rect width="960" height="360" rx="16" fill="#f7f8fa" stroke="#e2e8f0" stroke-width="1.5"/>
+
+  <!-- Header label bar -->
+  <text x="28" y="34" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" fill="#4a154b" letter-spacing="0.8">ALUR ARSITEKTUR &amp; TEKNOLOGI — ALARM &amp; MORNING COMPANION (EXPO SDK 58)</text>
+
+  <!-- Layer 1: Presentation -->
+  <rect x="28" y="56" width="198" height="232" rx="12" fill="#4a154b"/>
+  <text x="127" y="82" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#fca5a5" text-anchor="middle" letter-spacing="0.6">LAPISAN 1</text>
+  <text x="127" y="102" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#ffffff" text-anchor="middle">Presentation (UI)</text>
+  <line x1="52" y1="114" x2="202" y2="114" stroke="rgba(255,255,255,0.22)" stroke-width="1"/>
+  <rect x="44" y="128" width="166" height="30" rx="6" fill="rgba(255,255,255,0.14)"/>
+  <text x="127" y="147" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle">Expo Router (7 Screens)</text>
+  <rect x="44" y="166" width="166" height="30" rx="6" fill="rgba(255,255,255,0.14)"/>
+  <text x="127" y="185" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle">React Native 0.88.2</text>
+  <rect x="44" y="204" width="166" height="30" rx="6" fill="rgba(255,255,255,0.14)"/>
+  <text x="127" y="223" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#ffffff" text-anchor="middle">Reanimated 4 &amp; Theme</text>
+  <rect x="44" y="242" width="166" height="30" rx="6" fill="rgba(255,255,255,0.14)"/>
+  <text x="127" y="261" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#fde68a" text-anchor="middle">React Compiler + TS 6</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="226" y1="172" x2="260" y2="172" stroke="#4a154b" stroke-width="2.5" marker-end="url(#arr-plum)"/>
+
+  <!-- Layer 2: Hooks & Context -->
+  <rect x="266" y="56" width="204" height="232" rx="12" fill="#ffffff" stroke="#4a154b" stroke-width="1.8"/>
+  <text x="368" y="82" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#e53e3e" text-anchor="middle" letter-spacing="0.6">LAPISAN 2</text>
+  <text x="368" y="102" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#1a202c" text-anchor="middle">Hooks &amp; Context</text>
+  <line x1="290" y1="114" x2="446" y2="114" stroke="#e2e8f0" stroke-width="1"/>
+  <rect x="282" y="128" width="172" height="28" rx="6" fill="#fff5f5" stroke="#fecaca"/>
+  <text x="368" y="146" font-family="Consolas, monospace" font-size="10.5" font-weight="700" fill="#9b2c2c" text-anchor="middle">AuthContext</text>
+  <rect x="282" y="162" width="172" height="28" rx="6" fill="#fff5f5" stroke="#fecaca"/>
+  <text x="368" y="180" font-family="Consolas, monospace" font-size="10.5" font-weight="700" fill="#9b2c2c" text-anchor="middle">NotificationContext</text>
+  <rect x="282" y="196" width="172" height="24" rx="6" fill="#edf2f7"/>
+  <text x="368" y="212" font-family="Consolas, monospace" font-size="10" fill="#1a202c" text-anchor="middle">useAlarmManager</text>
+  <rect x="282" y="224" width="172" height="24" rx="6" fill="#edf2f7"/>
+  <text x="368" y="240" font-family="Consolas, monospace" font-size="10" fill="#1a202c" text-anchor="middle">useAlarmSimulation</text>
+  <rect x="282" y="252" width="172" height="24" rx="6" fill="#edf2f7"/>
+  <text x="368" y="268" font-family="Consolas, monospace" font-size="10" fill="#1a202c" text-anchor="middle">useMorningBriefing</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="470" y1="172" x2="504" y2="172" stroke="#e53e3e" stroke-width="2.5" marker-end="url(#arr-red)"/>
+
+  <!-- Layer 3: Services & Device Access -->
+  <rect x="510" y="56" width="204" height="232" rx="12" fill="#0f172a"/>
+  <text x="612" y="82" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#fca5a5" text-anchor="middle" letter-spacing="0.6">LAPISAN 3</text>
+  <text x="612" y="102" font-family="Segoe UI, Arial, sans-serif" font-size="14.5" font-weight="800" fill="#f8fafc" text-anchor="middle">Services &amp; Expo SDK</text>
+  <line x1="534" y1="114" x2="690" y2="114" stroke="#334155" stroke-width="1"/>
+  <rect x="526" y="128" width="172" height="26" rx="5" fill="#1e293b" stroke="#334155"/>
+  <text x="612" y="145" font-family="Consolas, monospace" font-size="10" fill="#f8fafc" text-anchor="middle">supabaseClient &amp; Repo</text>
+  <rect x="526" y="159" width="172" height="26" rx="5" fill="#1e293b" stroke="#334155"/>
+  <text x="612" y="176" font-family="Consolas, monospace" font-size="10" fill="#f8fafc" text-anchor="middle">briefing &amp; locationService</text>
+  <rect x="526" y="190" width="172" height="26" rx="5" fill="#1e293b" stroke="#334155"/>
+  <text x="612" y="207" font-family="Consolas, monospace" font-size="10" fill="#f8fafc" text-anchor="middle">sound &amp; hapticsService</text>
+  <rect x="526" y="221" width="172" height="26" rx="5" fill="#1e293b" stroke="#334155"/>
+  <text x="612" y="238" font-family="Consolas, monospace" font-size="10" fill="#f8fafc" text-anchor="middle">notificationService</text>
+  <rect x="526" y="252" width="172" height="24" rx="5" fill="#1e293b" stroke="#ef4444"/>
+  <text x="612" y="268" font-family="Consolas, monospace" font-size="9.5" fill="#fca5a5" text-anchor="middle">secureStorageAdapter (Chunk)</text>
+
+  <!-- Arrow 3 -> 4 -->
+  <line x1="714" y1="172" x2="748" y2="172" stroke="#10b981" stroke-width="2.5" marker-end="url(#arr-green)"/>
+
+  <!-- Layer 4: Cloud & OS -->
+  <rect x="754" y="56" width="178" height="232" rx="12" fill="#ecfdf5" stroke="#10b981" stroke-width="1.8"/>
+  <text x="843" y="82" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" fill="#047857" text-anchor="middle" letter-spacing="0.6">LAPISAN 4</text>
+  <text x="843" y="102" font-family="Segoe UI, Arial, sans-serif" font-size="15" font-weight="800" fill="#064e3b" text-anchor="middle">Cloud &amp; Native OS</text>
+  <line x1="774" y1="114" x2="912" y2="114" stroke="#a7f3d0" stroke-width="1"/>
+  <rect x="768" y="128" width="150" height="34" rx="6" fill="#10b981"/>
+  <text x="843" y="143" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#ffffff" text-anchor="middle">Supabase PostgreSQL</text>
+  <text x="843" y="156" font-family="Segoe UI, Arial, sans-serif" font-size="9.2" fill="#ecfdf5" text-anchor="middle">Auth + RLS + B-Tree</text>
+  <rect x="768" y="168" width="150" height="32" rx="6" fill="#ffffff" stroke="#10b981"/>
+  <text x="843" y="182" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#065f46" text-anchor="middle">Open-Meteo API</text>
+  <text x="843" y="194" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="#047857" text-anchor="middle">REST JSON (Timeout 10s)</text>
+  <rect x="768" y="206" width="150" height="32" rx="6" fill="#ffffff" stroke="#10b981"/>
+  <text x="843" y="220" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="700" fill="#065f46" text-anchor="middle">Expo Push / FCM v1</text>
+  <text x="843" y="232" font-family="Segoe UI, Arial, sans-serif" font-size="9" fill="#047857" text-anchor="middle">exp.host Push API</text>
+  <rect x="768" y="244" width="150" height="32" rx="6" fill="#1e293b"/>
+  <text x="843" y="258" font-family="Segoe UI, Arial, sans-serif" font-size="10" font-weight="700" fill="#f8fafc" text-anchor="middle">Android alarmClock</text>
+  <text x="843" y="270" font-family="Segoe UI, Arial, sans-serif" font-size="8.8" fill="#cbd5e1" text-anchor="middle">iOS Alerts + Offline WAV</text>
+
+  <!-- Bottom ribbon -->
+  <rect x="28" y="306" width="904" height="34" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+  <text x="480" y="327" font-family="Segoe UI, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#4a5568" text-anchor="middle">Build &amp; Distribusi: EAS Cloud Build (Android APK Preview)  •  Validasi: TypeScript Strict + ESLint + Expo Doctor 20/20 + 12/12 Edge-Case Tests</text>
+</svg>
